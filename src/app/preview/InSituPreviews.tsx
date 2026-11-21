@@ -1,5 +1,5 @@
 import { ArrowRight, Layers, Sparkles } from 'lucide-react';
-import { renderElement } from '@core/index';
+import { hashHex, renderElement } from '@core/index';
 import type { Palette, PolishOptions, SetItem, SvgScene } from '@core/index';
 import { SvgSceneView } from './SvgSceneView';
 
@@ -23,6 +23,9 @@ const BACKDROP_GENERATORS = new Set([
   'dotfield',
   'ribbon',
   'mesh',
+  'circuit',
+  'constellation',
+  'memphis',
 ]);
 
 const FEATURE_COPY = [
@@ -575,74 +578,126 @@ export function MaskPreview({
     );
   }
 
-  const maskItems = showcaseItems.slice(0, 4).filter((it) => it.scene.meta.normalizedClipPathD);
+  const primaryClipId = `pmask-${hashHex(normPath)}`;
+  const siblingClips = showcaseItems
+    .slice(0, 4)
+    .filter((it) => Boolean(it.scene.meta.normalizedClipPathD))
+    .map((item, idx) => ({
+      item,
+      clipId: `pmask-${idx}-${hashHex(item.scene.meta.normalizedClipPathD!)}`,
+    }));
+
   const avatars = ['A', 'M', 'S', 'K'] as const;
+  const c0 = palette.colors[0] ?? '#4f46e5';
+  const c1 = palette.colors[1] ?? '#818cf8';
+  const c2 = palette.colors[2] ?? '#06b6d4';
 
   return (
     <div className="flex w-full max-w-4xl flex-col items-center gap-8">
-      {/* Hidden normalized [0..1] objectBoundingBox clipPaths */}
-      <svg width="0" height="0" aria-hidden="true" className="absolute">
+      {/* Hidden normalized [0..1] objectBoundingBox clipPaths (hashed IDs guarantee instant browser repaint) */}
+      <svg
+        width="0"
+        height="0"
+        aria-hidden="true"
+        className="pointer-events-none fixed h-0 w-0 overflow-hidden"
+      >
         <defs>
-          {maskItems.map((item) => (
-            <clipPath
-              key={item.scene.idPrefix}
-              id={`${item.scene.idPrefix}-pmask`}
-              clipPathUnits="objectBoundingBox"
-            >
+          <clipPath id={primaryClipId} clipPathUnits="objectBoundingBox">
+            <path d={normPath} />
+          </clipPath>
+          {siblingClips.map(({ item, clipId }) => (
+            <clipPath key={clipId} id={clipId} clipPathUnits="objectBoundingBox">
               <path d={item.scene.meta.normalizedClipPathD!} />
             </clipPath>
           ))}
         </defs>
       </svg>
 
-      {/* Main Editorial Cards */}
-      <div className="flex flex-wrap items-center justify-center gap-8">
-        <div className="flex flex-col items-center gap-2.5">
-          <div
-            className="relative h-64 w-64 shadow-xl"
-            style={{
-              clipPath: `url(#${maskItems[0].scene.idPrefix}-pmask)`,
-              background: `radial-gradient(circle at 28% 24%, ${palette.colors[1] ?? '#818cf8'}, ${palette.colors[0] ?? '#4f46e5'} 55%, ${palette.colors[4] ?? '#0f172a'} 100%)`,
-            }}
-          >
-            <div className="absolute inset-0 flex flex-col items-center justify-center p-8 text-center text-white">
-              <span className="rounded-full bg-white/20 px-2.5 py-0.5 text-[10px] font-semibold tracking-wider uppercase backdrop-blur-xs">
-                CSS clip-path
-              </span>
-              <span className="mt-2 text-lg font-semibold tracking-tight">
-                Editorial Frame
-              </span>
-              <span className="mt-1 text-[11px] opacity-85">
-                Scales smoothly to any size
-              </span>
+      {/* Main Masked Media Showcases */}
+      <div className="flex flex-wrap items-center justify-center gap-10">
+        {/* 1:1 Editorial Portrait Mask */}
+        <div className="flex flex-col items-center gap-3">
+          <div style={{ filter: 'drop-shadow(0 14px 24px rgba(15, 23, 42, 0.18))' }}>
+            <div
+              className="relative h-64 w-64 overflow-hidden"
+              style={{ clipPath: `url(#${primaryClipId})` }}
+            >
+              {/* Rich vector photography-style backdrop inside the clipped frame */}
+              <svg
+                viewBox="0 0 256 256"
+                aria-hidden="true"
+                className="h-full w-full"
+              >
+                <defs>
+                  <linearGradient id={`${primaryClipId}-bg1`} x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stopColor={c1} />
+                    <stop offset="55%" stopColor={c0} />
+                    <stop offset="100%" stopColor={c2} />
+                  </linearGradient>
+                </defs>
+                <rect width="256" height="256" fill={`url(#${primaryClipId}-bg1)`} />
+                <circle cx="182" cy="74" r="46" fill="#ffffff" fillOpacity="0.24" />
+                <path
+                  d="M 0 184 Q 68 128 136 168 T 256 154 L 256 256 L 0 256 Z"
+                  fill="#09090b"
+                  fillOpacity="0.22"
+                />
+                <path
+                  d="M 0 206 Q 92 162 178 196 T 256 188 L 256 256 L 0 256 Z"
+                  fill="#09090b"
+                  fillOpacity="0.28"
+                />
+              </svg>
+              <div className="absolute inset-0 flex flex-col items-center justify-center p-10 text-center text-white">
+                <span className="rounded-full bg-black/25 px-2.5 py-0.5 text-[10px] font-semibold tracking-wider uppercase backdrop-blur-xs">
+                  CSS clip-path
+                </span>
+                <span className="mt-2 text-base font-semibold tracking-tight drop-shadow-xs">
+                  Portrait Mask
+                </span>
+              </div>
             </div>
           </div>
           <span className="text-[11px] font-medium opacity-65">
-            1:1 Portrait / Sticker Mask
+            1:1 Editorial / Sticker Mask
           </span>
         </div>
 
-        <div className="flex flex-col items-center gap-2.5">
-          <div
-            className="relative h-52 w-72 shadow-lg"
-            style={{
-              clipPath: `url(#${maskItems[0].scene.idPrefix}-pmask)`,
-              background: `linear-gradient(135deg, ${palette.colors[2] ?? '#06b6d4'}, ${palette.colors[0] ?? '#4f46e5'} 65%, ${palette.colors[3] ?? '#c7d2fe'})`,
-            }}
-          >
-            <div className="absolute inset-0 flex flex-col justify-end p-8 text-white">
-              <span className="text-sm font-semibold">4:3 Media Container</span>
-              <span className="text-[11px] opacity-80">objectBoundingBox responsive clip</span>
+        {/* 1:1 Compact Product / Feature Thumbnail */}
+        <div className="flex flex-col items-center gap-3">
+          <div style={{ filter: 'drop-shadow(0 12px 20px rgba(15, 23, 42, 0.14))' }}>
+            <div
+              className="relative h-56 w-56 overflow-hidden"
+              style={{ clipPath: `url(#${primaryClipId})` }}
+            >
+              <svg
+                viewBox="0 0 224 224"
+                aria-hidden="true"
+                className="h-full w-full"
+              >
+                <defs>
+                  <linearGradient id={`${primaryClipId}-bg2`} x1="100%" y1="0%" x2="0%" y2="100%">
+                    <stop offset="0%" stopColor={c2} />
+                    <stop offset="60%" stopColor={c0} />
+                    <stop offset="100%" stopColor={c1} />
+                  </linearGradient>
+                </defs>
+                <rect width="224" height="224" fill={`url(#${primaryClipId}-bg2)`} />
+                <circle cx="64" cy="70" r="34" fill="#ffffff" fillOpacity="0.22" />
+                <circle cx="164" cy="156" r="54" fill="#ffffff" fillOpacity="0.14" />
+                <rect x="44" y="120" width="136" height="10" rx="5" fill="#ffffff" fillOpacity="0.35" />
+                <rect x="64" y="138" width="96" height="8" rx="4" fill="#ffffff" fillOpacity="0.24" />
+              </svg>
             </div>
           </div>
           <span className="text-[11px] font-medium opacity-65">
-            4:3 Feature Thumbnail
+            Responsive Media Container
           </span>
         </div>
       </div>
 
       {/* Cohesive Avatar Strip Using Multiple Set Masks */}
-      {maskItems.length > 1 && (
+      {siblingClips.length > 1 && (
         <div
           className={`flex flex-wrap items-center gap-4 rounded-2xl border px-5 py-3.5 ${
             isDark
@@ -654,16 +709,20 @@ export function MaskPreview({
             Team Avatar Set:
           </span>
           <div className="flex items-center gap-3">
-            {maskItems.map((item, i) => (
+            {siblingClips.map(({ item, clipId }, i) => (
               <div
-                key={`av-${item.scene.idPrefix}`}
-                className="flex h-14 w-14 items-center justify-center text-sm font-semibold text-white shadow-sm"
-                style={{
-                  clipPath: `url(#${item.scene.idPrefix}-pmask)`,
-                  background: `linear-gradient(135deg, ${item.palette.colors[0] ?? '#4f46e5'}, ${item.palette.colors[1] ?? '#06b6d4'})`,
-                }}
+                key={`av-${clipId}`}
+                style={{ filter: 'drop-shadow(0 4px 8px rgba(15, 23, 42, 0.14))' }}
               >
-                {avatars[i] ?? String(i + 1)}
+                <div
+                  className="flex h-14 w-14 items-center justify-center text-sm font-semibold text-white"
+                  style={{
+                    clipPath: `url(#${clipId})`,
+                    background: `linear-gradient(135deg, ${item.palette.colors[0] ?? '#4f46e5'}, ${item.palette.colors[1] ?? '#06b6d4'})`,
+                  }}
+                >
+                  {avatars[i] ?? String(i + 1)}
+                </div>
               </div>
             ))}
           </div>

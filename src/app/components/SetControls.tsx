@@ -8,6 +8,7 @@ const COHESION_OPTIONS: readonly { value: SetCohesion; label: string }[] = [
   { value: 'tight', label: 'Tight' },
   { value: 'balanced', label: 'Balanced' },
   { value: 'playful', label: 'Playful' },
+  { value: 'eclectic', label: 'Eclectic' },
 ];
 
 interface SetControlsProps {
@@ -102,7 +103,7 @@ export function SetControls({
           <div
             role="group"
             aria-labelledby="set-cohesion-label"
-            className="grid grid-cols-3 gap-1 rounded-lg bg-zinc-200/70 p-0.5"
+            className="grid grid-cols-4 gap-1 rounded-lg bg-zinc-200/70 p-0.5"
           >
             {COHESION_OPTIONS.map((opt) => (
               <button

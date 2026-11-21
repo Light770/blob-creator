@@ -30,8 +30,10 @@ export type { SvgAttrValue, SvgNode, SvgScene, SvgSceneMeta } from './scene';
 
 export { DEFAULT_POLISH } from './types';
 export type {
+  BleedConfig,
   ControlDef,
   ControlGroup,
+  EdgeFadeMode,
   ElementCategory,
   ElementGenerator,
   GenerateContext,
@@ -45,6 +47,8 @@ export type {
   RenderRequest,
   SetCohesion,
   SurfaceTheme,
+  SvgFitMode,
+  VariationConfig,
 } from './types';
 
 export {
@@ -87,16 +91,28 @@ export { blobGenerator } from './generators/blob';
 export type { BlobParams } from './generators/blob';
 export { burstGenerator } from './generators/burst';
 export type { BurstParams } from './generators/burst';
+export { cellularGenerator } from './generators/cellular';
+export type { CellularParams } from './generators/cellular';
+export { circuitGenerator } from './generators/circuit';
+export type { CircuitParams } from './generators/circuit';
+export { constellationGenerator } from './generators/constellation';
+export type { ConstellationParams } from './generators/constellation';
 export { dotFieldGenerator } from './generators/dotfield';
 export type { DotFieldParams } from './generators/dotfield';
 export { isometricGenerator } from './generators/isometric';
 export type { IsometricParams } from './generators/isometric';
+export { leafGenerator } from './generators/leaf';
+export type { LeafParams } from './generators/leaf';
 export { lowPolyGenerator } from './generators/lowpoly';
 export type { LowPolyParams } from './generators/lowpoly';
 export { maskGenerator } from './generators/mask';
 export type { MaskParams } from './generators/mask';
+export { memphisGenerator } from './generators/memphis';
+export type { MemphisParams } from './generators/memphis';
 export { meshGridGenerator } from './generators/mesh';
 export type { MeshGridParams } from './generators/mesh';
+export { opArtGenerator } from './generators/opart';
+export type { OpArtParams } from './generators/opart';
 export { patternGenerator } from './generators/pattern';
 export type { PatternParams } from './generators/pattern';
 export { ribbonGenerator } from './generators/ribbon';
@@ -112,8 +128,10 @@ export type { WavesParams } from './generators/waves';
 
 export {
   GENERATORS,
+  applyParamVariation,
   getGenerator,
   listGenerators,
+  randomizeParams,
   renderElement,
   sanitizeParams,
 } from './registry';

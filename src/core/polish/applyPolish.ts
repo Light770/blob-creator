@@ -159,6 +159,64 @@ export function applyPolish(
     );
   }
 
+  if (polish.edgeFade && polish.edgeFade !== 'none') {
+    const fadeMaskId = `${animated.idPrefix}-edge-fade`;
+    const fadeGradId = `${animated.idPrefix}-edge-fade-grad`;
+    const mode = polish.edgeFade;
+
+    if (mode === 'radial') {
+      defs.push(
+        el('radialGradient', { id: fadeGradId, cx: '50%', cy: '50%', r: '52%' }, [
+          el('stop', { offset: '55%', 'stop-color': '#ffffff', 'stop-opacity': '1' }),
+          el('stop', { offset: '100%', 'stop-color': '#ffffff', 'stop-opacity': '0' }),
+        ]),
+      );
+    } else if (mode === 'horizontal' || mode === 'vertical') {
+      const isHoriz = mode === 'horizontal';
+      defs.push(
+        el(
+          'linearGradient',
+          {
+            id: fadeGradId,
+            x1: '0%',
+            y1: '0%',
+            x2: isHoriz ? '100%' : '0%',
+            y2: isHoriz ? '0%' : '100%',
+          },
+          [
+            el('stop', { offset: '0%', 'stop-color': '#ffffff', 'stop-opacity': '0' }),
+            el('stop', { offset: '22%', 'stop-color': '#ffffff', 'stop-opacity': '1' }),
+            el('stop', { offset: '78%', 'stop-color': '#ffffff', 'stop-opacity': '1' }),
+            el('stop', { offset: '100%', 'stop-color': '#ffffff', 'stop-opacity': '0' }),
+          ],
+        ),
+      );
+    } else {
+      const coords =
+        mode === 'left'
+          ? { x1: '0%', y1: '0%', x2: '100%', y2: '0%' }
+          : mode === 'right'
+            ? { x1: '100%', y1: '0%', x2: '0%', y2: '0%' }
+            : mode === 'top'
+              ? { x1: '0%', y1: '0%', x2: '0%', y2: '100%' }
+              : { x1: '0%', y1: '100%', x2: '0%', y2: '0%' };
+      defs.push(
+        el('linearGradient', { id: fadeGradId, ...coords }, [
+          el('stop', { offset: '0%', 'stop-color': '#ffffff', 'stop-opacity': '0' }),
+          el('stop', { offset: '34%', 'stop-color': '#ffffff', 'stop-opacity': '1' }),
+          el('stop', { offset: '100%', 'stop-color': '#ffffff', 'stop-opacity': '1' }),
+        ]),
+      );
+    }
+
+    defs.push(
+      el('mask', { id: fadeMaskId }, [
+        rectNode('0', '0', '100%', '100%', { fill: `url(#${fadeGradId})` }),
+      ]),
+    );
+    nodes = [group({ mask: `url(#${fadeMaskId})` }, nodes)];
+  }
+
   return {
     ...animated,
     defs,

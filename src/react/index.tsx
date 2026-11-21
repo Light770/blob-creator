@@ -132,6 +132,9 @@ export const ProceduralSvg = React.memo(function ProceduralSvg({
   width,
   height,
   polish,
+  bleed,
+  fit,
+  variation,
   className,
   style,
   decorative = false,
@@ -140,6 +143,9 @@ export const ProceduralSvg = React.memo(function ProceduralSvg({
   const paramsKey = params ? JSON.stringify(params) : '';
   const polishKey = polish ? JSON.stringify(polish) : '';
   const paletteKey = typeof palette === 'string' ? palette : palette ? JSON.stringify(palette) : '';
+  const bleedKey = typeof bleed === 'object' ? JSON.stringify(bleed) : String(bleed ?? '');
+  const variationKey =
+    typeof variation === 'object' ? JSON.stringify(variation) : String(variation ?? '');
 
   const scene = useMemo(
     () =>
@@ -151,9 +157,12 @@ export const ProceduralSvg = React.memo(function ProceduralSvg({
         width,
         height,
         polish,
+        bleed,
+        fit,
+        variation,
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [type, seed, paletteKey, paramsKey, width, height, polishKey],
+    [type, seed, paletteKey, paramsKey, width, height, polishKey, bleedKey, fit, variationKey],
   );
 
   return (

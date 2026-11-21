@@ -7,6 +7,7 @@ import {
   generateSet,
   getGenerator,
   getPaletteById,
+  randomizeParams,
 } from '@core/index';
 import type {
   AnyElementGenerator,
@@ -256,7 +257,11 @@ export function useStudioState() {
         sizeId,
       });
       if (window.location.search !== nextSearch) {
-        window.history.replaceState(null, '', nextSearch);
+        window.history.replaceState(
+          null,
+          '',
+          `${window.location.pathname}${nextSearch}${window.location.hash}`,
+        );
       }
     }, 250);
     return () => window.clearTimeout(timer);
@@ -462,6 +467,17 @@ export function useStudioState() {
     setActivePresetId(null);
   }, []);
 
+  const shuffleParams = useCallback(() => {
+    shuffleCountRef.current += 1;
+    const nextSeed = makeNextSeed(shuffleCountRef.current, generator.id);
+    const nextParams = randomizeParams(generator.id, nextSeed, {
+      baseParams: generator.defaults as Record<string, unknown>,
+      variation: { amount: 0.78, varySelects: true, varyToggles: true },
+    });
+    setParams(nextParams);
+    setActivePresetId(null);
+  }, [generator]);
+
   const loadSavedCreation = useCallback((item: SavedCreation) => {
     const gen = getGenerator(item.generatorId);
     setGeneratorId(gen.id);
@@ -514,6 +530,7 @@ export function useStudioState() {
     selectGenerator,
     applyPreset,
     updateParam,
+    shuffleParams,
     resetDefaults,
     updatePolish,
     selectPalette,

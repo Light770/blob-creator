@@ -316,11 +316,11 @@ function runGenerate(args: string[]): void {
 }
 
 function runList(): void {
-  console.log('\nGenerators (15):');
+  console.log(`\nGenerators (${GENERATORS.length}):`);
   for (const g of GENERATORS) {
-    console.log(`  ${g.id.padEnd(12)} [${g.category.padEnd(11)}]  ${g.name}`);
+    console.log(`  ${g.id.padEnd(14)} [${g.category.padEnd(11)}]  ${g.name}`);
   }
-  console.log('\nCurated Palettes (14):');
+  console.log(`\nCurated Palettes (${CURATED_PALETTES.length}):`);
   for (const p of CURATED_PALETTES) {
     console.log(`  ${p.id.padEnd(20)} (${p.theme.padEnd(5)})  ${p.name}`);
   }

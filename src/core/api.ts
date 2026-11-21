@@ -8,7 +8,14 @@ import { renderElement } from './registry';
 import type { SvgScene } from './scene';
 import { generateSet } from './sets';
 import type { SetItem } from './sets';
-import type { Palette, PolishOptions, SetCohesion } from './types';
+import type {
+  BleedConfig,
+  Palette,
+  PolishOptions,
+  SetCohesion,
+  SvgFitMode,
+  VariationConfig,
+} from './types';
 
 export type GeneratorId =
   | 'blob'
@@ -24,6 +31,12 @@ export type GeneratorId =
   | 'isometric'
   | 'dotfield'
   | 'mesh'
+  | 'leaf'
+  | 'cellular'
+  | 'circuit'
+  | 'constellation'
+  | 'opart'
+  | 'memphis'
   | 'mask'
   | 'pattern';
 
@@ -42,6 +55,12 @@ export interface CreateElementOptions {
   height?: number;
   /** Optional polish & motion overrides (grain, shadow, transparentBg, motion). */
   polish?: Partial<PolishOptions>;
+  /** Print-style edge bleed (`true`, `0..0.35`, or `{ top, right, bottom, left }`). */
+  bleed?: BleedConfig;
+  /** Responsive SVG fitting mode (`'contain'`, `'cover'` for full-bleed slice, or `'stretch'`). */
+  fit?: SvgFitMode;
+  /** Deterministic parameter variation (`0..1` or `{ amount, varySelects, varyToggles }`). */
+  variation?: VariationConfig;
 }
 
 export interface CreateSetOptions extends CreateElementOptions {
@@ -74,6 +93,9 @@ export function createScene(options: CreateElementOptions): SvgScene {
     width: options.width,
     height: options.height,
     polish: options.polish,
+    bleed: options.bleed,
+    fit: options.fit,
+    variation: options.variation,
   });
 }
 
@@ -113,6 +135,7 @@ export function createSet(options: CreateSetOptions): GeneratedSetItem[] {
     width: options.width,
     height: options.height,
     polish: options.polish,
+    variation: options.variation,
     slotSeeds: options.slotSeeds,
   });
 

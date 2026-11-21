@@ -40,7 +40,7 @@ const VALID_CONTEXTS: PreviewContextMode[] = [
   'divider',
   'mask',
 ];
-const VALID_COHESIONS: SetCohesion[] = ['tight', 'balanced', 'playful'];
+const VALID_COHESIONS: SetCohesion[] = ['tight', 'balanced', 'playful', 'eclectic'];
 const VALID_MOTIONS: MotionPreset[] = ['none', 'float', 'breathe', 'spin', 'drift'];
 const VALID_SPEEDS: MotionSpeed[] = ['slow', 'medium', 'brisk'];
 

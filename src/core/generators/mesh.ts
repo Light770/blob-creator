@@ -178,9 +178,12 @@ export const meshGridGenerator: ElementGenerator<MeshGridParams> = {
     const nodes: SvgNode[] = [];
 
     if (mode === 'perspective') {
-      const vanishX = width * (0.5 + mRng.range(-0.1, 0.1));
+      const vanishX = width * 0.5;
       const vanishY = height * horizon;
       const floorH = height - vanishY;
+      const curveJitter = mRng.range(-0.1, 0.1);
+      const spreadJitter = mRng.range(-0.16, 0.16);
+      const colorParity = mRng.next() < 0.5 ? 0 : 1;
 
       // Horizon glow line
       nodes.push(
@@ -198,7 +201,7 @@ export const meshGridGenerator: ElementGenerator<MeshGridParams> = {
       // Horizontal depth lines (quadratic foreshortening)
       for (let i = 1; i <= density; i++) {
         const t = i / density;
-        const y = vanishY + t ** (1.6 + depth * 0.9) * floorH;
+        const y = vanishY + t ** (1.6 + depth * 0.9 + curveJitter) * floorH;
         nodes.push(
           el('line', {
             x1: '0',
@@ -212,9 +215,9 @@ export const meshGridGenerator: ElementGenerator<MeshGridParams> = {
         );
       }
 
-      // Converging perspective rays
+      // Converging perspective rays (strictly symmetrical around vanishX)
       const rayCount = density + 4;
-      const spreadW = width * (1.8 + depth * 1.4);
+      const spreadW = width * (1.8 + depth * 1.4 + spreadJitter);
       for (let i = 0; i <= rayCount; i++) {
         const u = i / rayCount - 0.5;
         const bottomX = vanishX + u * spreadW;
@@ -224,7 +227,7 @@ export const meshGridGenerator: ElementGenerator<MeshGridParams> = {
             y1: fmt(vanishY),
             x2: fmt(bottomX),
             y2: fmt(height + 4),
-            stroke: i % 2 === 0 ? c0 : c1,
+            stroke: (i + colorParity) % 2 === 0 ? c0 : c1,
             'stroke-width': fmt(sw),
             'stroke-opacity': fmt(opacity * 0.8),
           }),

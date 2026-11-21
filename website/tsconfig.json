@@ -1,0 +1,24 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "skipLibCheck": true,
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "isolatedModules": true,
+    "noEmit": true,
+    "jsx": "react-jsx",
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "baseUrl": ".",
+    "paths": {
+      "blob-creator": ["../dist/index.d.ts"],
+      "blob-creator/react": ["../dist/react.d.ts"],
+      "@core/*": ["../src/core/*"],
+      "@studio/*": ["../src/app/*"]
+    }
+  },
+  "include": ["src"]
+}

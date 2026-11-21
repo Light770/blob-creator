@@ -7,6 +7,9 @@ export type ElementCategory =
   | 'editorial'
   | 'geometric'
   | 'dimensional'
+  | 'botanical'
+  | 'tech'
+  | 'retro'
   | 'ui-utility';
 
 export type SurfaceTheme = 'light' | 'dark' | 'both';
@@ -18,10 +21,35 @@ export type HarmonyMode =
   | 'triadic'
   | 'monochrome';
 
-export type SetCohesion = 'tight' | 'balanced' | 'playful';
+export type SetCohesion = 'tight' | 'balanced' | 'playful' | 'eclectic';
+
+export type VariationConfig =
+  | number
+  | {
+      /** 0..1 intensity of deterministic slider randomization around base params. */
+      amount: number;
+      /** Also randomize select controls (leafShape, blossoms, motif, style, etc.). */
+      varySelects?: boolean;
+      /** Also randomize toggle controls (veins, curvedEdges, hardShadow, etc.). */
+      varyToggles?: boolean;
+    };
 
 export type MotionPreset = 'none' | 'float' | 'breathe' | 'spin' | 'drift';
 export type MotionSpeed = 'slow' | 'medium' | 'brisk';
+export type EdgeFadeMode =
+  | 'none'
+  | 'radial'
+  | 'left'
+  | 'right'
+  | 'top'
+  | 'bottom'
+  | 'horizontal'
+  | 'vertical';
+export type SvgFitMode = 'contain' | 'cover' | 'stretch';
+export type BleedConfig =
+  | boolean
+  | number
+  | { top?: number; right?: number; bottom?: number; left?: number };
 
 export type PreviewContextId =
   | 'element'
@@ -51,6 +79,8 @@ export interface PolishOptions {
   motion: MotionPreset;
   /** Animation duration cadence when motion !== 'none'. */
   motionSpeed: MotionSpeed;
+  /** Optional directional or radial SVG alpha fade mask for seamless layout blending. */
+  edgeFade?: EdgeFadeMode;
 }
 
 export const DEFAULT_POLISH: PolishOptions = {
@@ -59,6 +89,7 @@ export const DEFAULT_POLISH: PolishOptions = {
   transparentBg: true,
   motion: 'none',
   motionSpeed: 'slow',
+  edgeFade: 'none',
 };
 
 export type ControlGroup = 'shape' | 'style' | 'layout';
@@ -141,4 +172,22 @@ export interface RenderRequest<
   width?: number;
   height?: number;
   polish?: Partial<PolishOptions>;
+  /**
+   * Print-style edge bleed: crops the viewBox inward (`true` = 0.14, `0..0.35`,
+   * or per-side `{ top, right, bottom, left }`) so artwork extends beyond outer
+   * viewport edges while keeping interior edges unclipped.
+   */
+  bleed?: BleedConfig;
+  /**
+   * Responsive SVG fitting mode:
+   * - `'contain'` (`xMidYMid meet`)
+   * - `'cover'` (`xMidYMid slice` — full-bleed responsive crop without squishing)
+   * - `'stretch'` (`none`)
+   */
+  fit?: SvgFitMode;
+  /**
+   * Deterministic parameter variation (`0..1` or `{ amount, varySelects, varyToggles }`).
+   * Jitters active controls around `params` using the seed while staying within clamped bounds.
+   */
+  variation?: VariationConfig;
 }

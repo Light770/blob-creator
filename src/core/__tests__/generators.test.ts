@@ -11,8 +11,8 @@ function extractDefIds(svg: string): string[] {
   return Array.from(matches, (m) => m[1]);
 }
 
-describe('Procedural Generators (All 15 Generators across 6 Categories)', () => {
-  it('registers all 15 generators with >= 5 presets and >= 6 controls each', () => {
+describe('Procedural Generators (All 21 Generators across 9 Categories)', () => {
+  it('registers all 21 generators with >= 5 presets and >= 6 controls each', () => {
     expect(GENERATORS.map((g) => g.id)).toEqual([
       'blob',
       'waves',
@@ -27,11 +27,17 @@ describe('Procedural Generators (All 15 Generators across 6 Categories)', () => 
       'isometric',
       'dotfield',
       'mesh',
+      'leaf',
+      'cellular',
+      'circuit',
+      'constellation',
+      'opart',
+      'memphis',
       'mask',
       'pattern',
     ]);
     const categories = new Set(GENERATORS.map((g) => g.category));
-    expect(categories.size).toBe(6);
+    expect(categories.size).toBe(9);
 
     for (const gen of GENERATORS) {
       expect(gen.presets.length).toBeGreaterThanOrEqual(5);

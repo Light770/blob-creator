@@ -1,10 +1,9 @@
 import { exportReactComponent } from './exporters/jsx';
 import { clamp, fmt } from './format';
-import { createRng } from './prng';
-import { getGenerator, renderElement, sanitizeParams } from './registry';
+import { applyParamVariation, getGenerator, renderElement, sanitizeParams } from './registry';
 import { group } from './scene';
 import type { SvgNode, SvgScene } from './scene';
-import type { Palette, PolishOptions, SetCohesion } from './types';
+import type { Palette, PolishOptions, SetCohesion, VariationConfig } from './types';
 
 export interface SetRenderRequest {
   generatorId: string;
@@ -16,6 +15,8 @@ export interface SetRenderRequest {
   width?: number;
   height?: number;
   polish?: Partial<PolishOptions>;
+  /** Optional explicit parameter variation override across repetitions. */
+  variation?: VariationConfig;
   /** Optional per-slot seed overrides so users can reroll single tiles in a set. */
   slotSeeds?: Record<number, string>;
 }
@@ -57,35 +58,30 @@ export function generateSet(request: SetRenderRequest): SetItem[] {
     const defaultSeed =
       i === 0 ? baseSeed : `${baseSeed}-${String(i + 1).padStart(2, '0')}`;
     const itemSeed = request.slotSeeds?.[i]?.trim() || defaultSeed;
-    const itemRng = createRng(`${generator.id}::set::${itemSeed}::${i}`);
 
     let itemPalette = request.palette;
-    const itemParams: Record<string, unknown> = { ...baseParams };
+    let itemParams: Record<string, unknown> = { ...baseParams };
 
-    if (i > 0 && request.cohesion !== 'tight') {
-      // Balanced & playful modes rotate primary accents cleanly across the palette
-      itemPalette = rotatePaletteAccents(request.palette, i);
-
-      const jitterStrength = request.cohesion === 'playful' ? 0.16 : 0.07;
-      for (const ctrl of generator.controls) {
-        if (ctrl.type !== 'slider') continue;
-        // Preserve visual framing/scale & primary line weight so the set stays unified!
-        if (
-          ctrl.key === 'scale' ||
-          ctrl.key === 'strokeWidth' ||
-          ctrl.key === 'tileSize' ||
-          ctrl.key === 'blur'
-        ) {
-          continue;
-        }
-        const curr = Number(itemParams[ctrl.key]);
-        if (!Number.isFinite(curr)) continue;
-        const span = ctrl.max - ctrl.min;
-        const delta = itemRng.range(-span * jitterStrength, span * jitterStrength);
-        const snapped =
-          Math.round((curr + delta) / ctrl.step) * ctrl.step;
-        itemParams[ctrl.key] = clamp(snapped, ctrl.min, ctrl.max);
+    if (i > 0 && (request.cohesion !== 'tight' || request.variation)) {
+      if (request.cohesion !== 'tight') {
+        // Balanced, playful & eclectic modes rotate primary accents cleanly across the palette
+        itemPalette = rotatePaletteAccents(request.palette, i);
       }
+
+      const effectiveVariation: VariationConfig =
+        request.variation ??
+        (request.cohesion === 'eclectic'
+          ? { amount: 0.72, varySelects: true, varyToggles: true }
+          : request.cohesion === 'playful'
+            ? { amount: 0.45, varySelects: false, varyToggles: true }
+            : { amount: 0.22, varySelects: false, varyToggles: false });
+
+      itemParams = applyParamVariation(
+        generator,
+        baseParams,
+        `${itemSeed}::slot-${i}`,
+        effectiveVariation,
+      );
     }
 
     const scene = renderElement({

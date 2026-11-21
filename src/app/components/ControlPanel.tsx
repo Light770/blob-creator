@@ -1,11 +1,12 @@
 import type React from 'react';
-import { RotateCcw } from 'lucide-react';
+import { Dices, RotateCcw } from 'lucide-react';
 import type { AnyElementGenerator, ControlDef, ControlGroup } from '@core/index';
 
 interface ControlPanelProps {
   generator: AnyElementGenerator;
   params: Record<string, unknown>;
   onUpdateParam: (key: string, value: unknown) => void;
+  onShuffleParams?: () => void;
   onResetDefaults: () => void;
 }
 
@@ -158,6 +159,7 @@ export function ControlPanel({
   generator,
   params,
   onUpdateParam,
+  onShuffleParams,
   onResetDefaults,
 }: ControlPanelProps) {
   const controls = generator.controls as readonly ControlDef<Record<string, unknown>>[];
@@ -179,14 +181,27 @@ export function ControlPanel({
         <h2 className="text-xs font-semibold tracking-wider text-zinc-500 uppercase">
           Parameters
         </h2>
-        <button
-          type="button"
-          onClick={onResetDefaults}
-          className="inline-flex min-h-[26px] items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-900"
-        >
-          <RotateCcw className="h-3 w-3" aria-hidden="true" />
-          Reset
-        </button>
+        <div className="flex items-center gap-1">
+          {onShuffleParams && (
+            <button
+              type="button"
+              onClick={onShuffleParams}
+              title="Randomize parameters within clamped bounds"
+              className="inline-flex min-h-[26px] items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium text-indigo-700 transition-colors hover:bg-indigo-50"
+            >
+              <Dices className="h-3 w-3" aria-hidden="true" />
+              Shuffle
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onResetDefaults}
+            className="inline-flex min-h-[26px] items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-900"
+          >
+            <RotateCcw className="h-3 w-3" aria-hidden="true" />
+            Reset
+          </button>
+        </div>
       </div>
 
       <div className="flex flex-col gap-4">

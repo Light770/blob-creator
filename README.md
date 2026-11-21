@@ -6,13 +6,16 @@ Deterministic, zero-dependency procedural SVG generator for modern websites — 
 
 - **Zero runtime dependencies** — pure ESM & CJS TypeScript core that runs in Node, Bun, Deno, browsers, and edge workers.
 - **100% deterministic seeding** — powered by `FNV-1a` + `Mulberry32`; identical inputs always produce byte-identical SVGs with collision-free `<defs>` IDs.
-- **15 procedural generators** across 6 categories:
-  - **Organic:** `blob`, `waves`, `ribbon`
-  - **Atmosphere:** `aurora`, `rings`
-  - **Editorial:** `topo`, `squiggle`
-  - **Geometric:** `bauhaus` (incl. graph-traced Truchet ribbons with weave crossings & trailing ends), `lowpoly`, `burst`
-  - **Dimensional:** `isometric`, `dotfield`, `mesh`
-  - **UI & Utility:** `mask`, `pattern`
+- **21 procedural generators** across 9 categories:
+  - **Organic & Fluid:** `blob`, `waves`, `ribbon`
+  - **Atmosphere & Glow:** `aurora`, `rings`
+  - **Editorial & Linework:** `topo`, `squiggle`
+  - **Geometric & Swiss:** `bauhaus` (incl. graph-traced Truchet ribbons with weave crossings & trailing ends), `lowpoly`, `burst`
+  - **3D & Dimensional:** `isometric`, `dotfield`, `mesh`
+  - **Botanical & Nature:** `leaf`, `cellular`
+  - **Tech & Circuits:** `circuit`, `constellation`
+  - **Retro & Optical:** `opart`, `memphis`
+  - **UI Utility & Masks:** `mask`, `pattern`
 - **Built-in `npx` Studio & CLI** — launch the full interactive visual studio locally or generate SVGs directly in build scripts.
 
 ---
@@ -132,5 +135,5 @@ npm run build      # Typecheck + build library, CLI, and Studio bundle
 
 ## License
 
-MIT
+MIT © Elie Annestay
 

@@ -71,6 +71,40 @@ export function fitPointSetsToCanvas(
 }
 
 /**
+ * Normalizes a closed silhouette uniformly into [pad, 1 - pad] objectBoundingBox
+ * coordinates so CSS `clipPathUnits="objectBoundingBox"` masks stay full-size
+ * and never squish on non-square canvas aspect ratios.
+ */
+export function normalizePointsForClipPath(pts: Pt[], pad = 0.02): Pt[] {
+  let minX = Number.POSITIVE_INFINITY;
+  let maxX = Number.NEGATIVE_INFINITY;
+  let minY = Number.POSITIVE_INFINITY;
+  let maxY = Number.NEGATIVE_INFINITY;
+
+  for (const pt of pts) {
+    if (pt.x < minX) minX = pt.x;
+    if (pt.x > maxX) maxX = pt.x;
+    if (pt.y < minY) minY = pt.y;
+    if (pt.y > maxY) maxY = pt.y;
+  }
+
+  const boxW = maxX - minX;
+  const boxH = maxY - minY;
+  const span = Math.max(boxW, boxH);
+  if (!Number.isFinite(span) || span < 1e-4) return pts;
+
+  const usable = 1 - pad * 2;
+  const scale = usable / span;
+  const boxCx = (minX + maxX) * 0.5;
+  const boxCy = (minY + maxY) * 0.5;
+
+  return pts.map((pt) => ({
+    x: 0.5 + (pt.x - boxCx) * scale,
+    y: 0.5 + (pt.y - boxCy) * scale,
+  }));
+}
+
+/**
  * Converts a closed loop of points into a smooth closed cubic Bézier path
  * using uniform Catmull-Rom tangents scaled by `smoothness`.
  */

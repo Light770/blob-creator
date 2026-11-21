@@ -134,6 +134,7 @@ export function App() {
         generator={studio.generator}
         params={studio.params}
         onUpdateParam={studio.updateParam}
+        onShuffleParams={studio.shuffleParams}
         onResetDefaults={studio.resetDefaults}
       />
       <PalettePicker

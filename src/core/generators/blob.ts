@@ -3,6 +3,7 @@ import { clamp, fmt } from '../format';
 import {
   closedCatmullRomPath,
   fitPointSetsToCanvas,
+  normalizePointsForClipPath,
   rotatePt,
 } from '../geometry';
 import type { Pt } from '../geometry';
@@ -239,10 +240,10 @@ export const blobGenerator: ElementGenerator<BlobParams> = {
     const heroPts = fittedSets[0];
     const heroPathD = closedCatmullRomPath(heroPts, smoothness);
     const normalizedClipPathD = closedCatmullRomPath(
-      heroPts,
+      normalizePointsForClipPath(heroPts, 0.02),
       smoothness,
-      1 / width,
-      1 / height,
+      1,
+      1,
       4,
     );
 

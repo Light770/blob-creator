@@ -16,6 +16,9 @@ const CATEGORY_META: readonly { id: ElementCategory; label: string }[] = [
   { id: 'editorial', label: 'Editorial & Linework' },
   { id: 'geometric', label: 'Geometric & Swiss' },
   { id: 'dimensional', label: '3D & Dimensional' },
+  { id: 'botanical', label: 'Botanical & Nature' },
+  { id: 'tech', label: 'Tech & Circuits' },
+  { id: 'retro', label: 'Retro & Optical' },
   { id: 'ui-utility', label: 'UI Utility & Masks' },
 ];
 
