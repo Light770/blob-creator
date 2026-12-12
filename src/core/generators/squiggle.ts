@@ -6,7 +6,7 @@ import {
   rotatePt,
 } from '../geometry';
 import type { Pt } from '../geometry';
-import { group, pathNode } from '../scene';
+import { layerGroup, pathNode } from '../scene';
 import type { SvgNode } from '../scene';
 import type { ElementGenerator } from '../types';
 
@@ -347,7 +347,7 @@ export const squiggleGenerator: ElementGenerator<SquiggleParams> = {
       height,
       idPrefix,
       defs: [],
-      nodes: [group({ 'data-layer': 'squiggle-strokes' }, nodes)],
+      nodes: [layerGroup('stroke', nodes)],
       meta: {
         generatorId: 'squiggle',
         seed: ctx.seed,

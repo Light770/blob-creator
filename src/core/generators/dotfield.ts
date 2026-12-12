@@ -1,7 +1,12 @@
 import { adjustOklch } from '../color/oklch';
 import { clamp, fmt, lerp } from '../format';
-import { createNoise2D, fbm2D } from '../geometry';
-import { circleNode, el, group, pathNode, rectNode } from '../scene';
+import {
+  createNoise2D,
+  createPeriodicNoise2D,
+  fbm2D,
+  periodicFbm2D,
+} from '../geometry';
+import { circleNode, el, layerGroup, pathNode, rectNode } from '../scene';
 import type { SvgNode } from '../scene';
 import type { ElementGenerator } from '../types';
 
@@ -25,6 +30,7 @@ export const dotFieldGenerator: ElementGenerator<DotFieldParams> = {
   defaultSize: { width: 800, height: 600 },
   defaultContext: 'bento',
   defaultTransparentBg: true,
+  supportsTileable: true,
   defaults: {
     mode: 'noise-dots',
     density: 16,
@@ -143,25 +149,37 @@ export const dotFieldGenerator: ElementGenerator<DotFieldParams> = {
     const contrast = clamp(ctx.params.contrast, 0.3, 1.0);
     const noiseScale = clamp(ctx.params.noiseScale, 1.2, 4.2);
     const focalShift = clamp(ctx.params.focalShift, 0, 0.35);
-    const fadeEdge = Boolean(ctx.params.fadeEdge);
+    const fadeEdge = ctx.tileable ? false : Boolean(ctx.params.fadeEdge);
 
     const fieldRng = rng.fork('dotfield');
-    const noise = createNoise2D(fieldRng);
-    const ox = fieldRng.range(-25, 25);
-    const oy = fieldRng.range(-25, 25);
+    const minDim = Math.min(width, height);
+    const pad = ctx.tileable ? 0 : minDim * 0.09;
+    const usableW = width - pad * 2;
+    const usableH = height - pad * 2;
+    const step = (minDim - pad * 2) / Math.max(1, density - (ctx.tileable ? 0 : 1));
+    const cols = ctx.tileable
+      ? Math.max(4, Math.min(64, Math.round(width / step)))
+      : Math.max(4, Math.min(64, Math.round(usableW / step) + 1));
+    const rows = ctx.tileable
+      ? Math.max(4, Math.min(64, Math.round(height / step)))
+      : Math.max(4, Math.min(64, Math.round(usableH / step) + 1));
+    const cellW = ctx.tileable ? width / cols : step;
+    const cellH = ctx.tileable ? height / rows : step;
+    const startX = ctx.tileable ? cellW * 0.5 : (width - (cols - 1) * step) * 0.5;
+    const startY = ctx.tileable ? cellH * 0.5 : (height - (rows - 1) * step) * 0.5;
+
+    const pX = Math.max(2, Math.round((width / minDim) * noiseScale));
+    const pY = Math.max(2, Math.round((height / minDim) * noiseScale));
+    const noise = ctx.tileable ? null : createNoise2D(fieldRng);
+    const pFbm = ctx.tileable ? periodicFbm2D(fieldRng, pX, pY, 2) : null;
+    const pAngleNoise = ctx.tileable
+      ? createPeriodicNoise2D(fieldRng.fork('df-ang'), pX, pY)
+      : null;
+    const ox = ctx.tileable ? 0 : fieldRng.range(-25, 25);
+    const oy = ctx.tileable ? 0 : fieldRng.range(-25, 25);
     const focalAngle = fieldRng.range(0, Math.PI * 2);
     const fx = Math.cos(focalAngle) * focalShift;
     const fy = Math.sin(focalAngle) * focalShift;
-
-    const minDim = Math.min(width, height);
-    const pad = minDim * 0.09;
-    const usableW = width - pad * 2;
-    const usableH = height - pad * 2;
-    const step = (minDim - pad * 2) / Math.max(1, density - 1);
-    const cols = Math.max(4, Math.min(64, Math.round(usableW / step) + 1));
-    const rows = Math.max(4, Math.min(64, Math.round(usableH / step) + 1));
-    const startX = (width - (cols - 1) * step) * 0.5;
-    const startY = (height - (rows - 1) * step) * 0.5;
 
     const c0 = palette.colors[0] ?? '#4f46e5';
     const c1 = palette.colors[1] ?? adjustOklch(c0, { l: 0.12, h: 28 });
@@ -186,17 +204,30 @@ export const dotFieldGenerator: ElementGenerator<DotFieldParams> = {
 
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
-        const x = startX + c * step;
-        const y = startY + r * step;
+        const x = startX + c * (ctx.tileable ? cellW : step);
+        const y = startY + r * (ctx.tileable ? cellH : step);
+        const u = x / width;
+        const v = y / height;
         const isoX = (x - width * 0.5) / minDim;
         const isoY = (y - height * 0.5) / minDim;
 
         let weight: number;
         if (mode === 'radial-dots') {
-          const dist = Math.hypot(isoX - fx, isoY - fy);
-          weight = clamp(1 - dist * 1.35, 0, 1);
+          if (ctx.tileable) {
+            let dx = Math.abs(u - (0.5 + fx));
+            let dy = Math.abs(v - (0.5 + fy));
+            if (dx > 0.5) dx = 1 - dx;
+            if (dy > 0.5) dy = 1 - dy;
+            const dist = Math.hypot(dx, dy) * 2;
+            weight = clamp(1 - dist * 1.15, 0, 1);
+          } else {
+            const dist = Math.hypot(isoX - fx, isoY - fy);
+            weight = clamp(1 - dist * 1.35, 0, 1);
+          }
+        } else if (pFbm) {
+          weight = pFbm(u, v);
         } else {
-          weight = fbm2D(noise, ox + isoX * noiseScale, oy + isoY * noiseScale, 2);
+          weight = fbm2D(noise!, ox + isoX * noiseScale, oy + isoY * noiseScale, 2);
         }
 
         const shaped = clamp((weight - 0.15) / 0.72, 0, 1) ** (0.8 + contrast * 0.9);
@@ -204,10 +235,11 @@ export const dotFieldGenerator: ElementGenerator<DotFieldParams> = {
         const opacity = clamp(0.24 + shaped * 0.72, 0.15, 0.95);
 
         if (mode === 'flow-dashes') {
-          const angle =
-            noise(ox + isoX * (noiseScale * 0.9), oy + isoY * (noiseScale * 0.9)) *
-            Math.PI *
-            1.4;
+          const angle = pAngleNoise
+            ? pAngleNoise(u * pX, v * pY) * Math.PI * 1.4
+            : noise!(ox + isoX * (noiseScale * 0.9), oy + isoY * (noiseScale * 0.9)) *
+              Math.PI *
+              1.4;
           const halfLen = lerp(step * 0.16, step * 0.42, shaped) * dotScale;
           const sw = lerp(1.2, 3.2, shaped) * dotScale;
           const dx = Math.cos(angle) * halfLen;
@@ -259,12 +291,13 @@ export const dotFieldGenerator: ElementGenerator<DotFieldParams> = {
       idPrefix,
       defs,
       nodes: [
-        group(fadeEdge ? { mask: `url(#${maskId})` } : undefined, items),
+        layerGroup('base', items, fadeEdge ? { mask: `url(#${maskId})` } : undefined),
       ],
       meta: {
         generatorId: 'dotfield',
         seed: ctx.seed,
         disableShadow: true,
+        ...(ctx.tileable ? { tileUnit: { width, height } } : {}),
       },
     };
   },

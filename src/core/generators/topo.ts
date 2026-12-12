@@ -1,12 +1,13 @@
 import { adjustOklch } from '../color/oklch';
-import { clamp, fmt } from '../format';
+import { clamp, fmt, grayHex } from '../format';
 import {
   createNoise2D,
   extractIsoContours,
   fbm2D,
+  periodicFbm2D,
   smoothPolylinePath,
 } from '../geometry';
-import { el, group, pathNode, rectNode } from '../scene';
+import { el, layerGroup, pathNode, rectNode } from '../scene';
 import type { SvgNode } from '../scene';
 import type { ElementGenerator } from '../types';
 
@@ -30,6 +31,8 @@ export const topoGenerator: ElementGenerator<TopoParams> = {
   defaultSize: { width: 1200, height: 800 },
   defaultContext: 'hero',
   defaultTransparentBg: true,
+  supportsTileable: true,
+  supportsHeightMap: true,
   defaults: {
     levels: 9,
     noiseScale: 2.6,
@@ -138,37 +141,51 @@ export const topoGenerator: ElementGenerator<TopoParams> = {
     const sw = clamp(ctx.params.strokeWidth, 1.0, 3.6);
     const style = ctx.params.style;
     const opacity = clamp(ctx.params.opacity, 0.25, 0.95);
-    const fadeEdge = Boolean(ctx.params.fadeEdge);
+    const fadeEdge = ctx.tileable ? false : Boolean(ctx.params.fadeEdge);
 
     const fieldRng = rng.fork('topo-field');
-    const noise = createNoise2D(fieldRng);
-    const ox = fieldRng.range(-40, 40);
-    const oy = fieldRng.range(-40, 40);
-
     const minDim = Math.min(width, height);
     const baseGrid = 36;
     const cols = Math.round(clamp((width / minDim) * baseGrid, 24, 96));
     const rows = Math.round(clamp((height / minDim) * baseGrid, 24, 96));
-    const spanX = (width / minDim) * noiseScale;
-    const spanY = (height / minDim) * noiseScale;
-
     const field: number[][] = [];
-    for (let r = 0; r <= rows; r++) {
-      const row: number[] = [];
-      for (let c = 0; c <= cols; c++) {
-        const nx = ox + (c / cols - 0.5) * spanX;
-        const ny = oy + (r / rows - 0.5) * spanY;
-        row.push(fbm2D(noise, nx, ny, octaves));
+
+    if (ctx.tileable) {
+      const pX = Math.max(2, Math.round((width / minDim) * noiseScale));
+      const pY = Math.max(2, Math.round((height / minDim) * noiseScale));
+      const pFbm = periodicFbm2D(fieldRng, pX, pY, octaves);
+      for (let r = 0; r <= rows; r++) {
+        const row: number[] = [];
+        for (let c = 0; c <= cols; c++) {
+          row.push(pFbm(c / cols, r / rows));
+        }
+        field.push(row);
       }
-      field.push(row);
+    } else {
+      const noise = createNoise2D(fieldRng);
+      const ox = fieldRng.range(-40, 40);
+      const oy = fieldRng.range(-40, 40);
+      const spanX = (width / minDim) * noiseScale;
+      const spanY = (height / minDim) * noiseScale;
+
+      for (let r = 0; r <= rows; r++) {
+        const row: number[] = [];
+        for (let c = 0; c <= cols; c++) {
+          const nx = ox + (c / cols - 0.5) * spanX;
+          const ny = oy + (r / rows - 0.5) * spanY;
+          row.push(fbm2D(noise, nx, ny, octaves));
+        }
+        field.push(row);
+      }
     }
 
+    const isHeight = ctx.outputMode === 'height';
     const c0 = palette.colors[0] ?? '#0f172a';
     const c1 = palette.colors[1] ?? adjustOklch(c0, { l: 0.14 });
     const defs: SvgNode[] = [];
     const maskId = `${idPrefix}-topo-fade`;
 
-    if (fadeEdge) {
+    if (fadeEdge && !isHeight) {
       const gradId = `${idPrefix}-topo-grad`;
       defs.push(
         el('radialGradient', { id: gradId, cx: '50%', cy: '50%', r: '52%' }, [
@@ -193,6 +210,28 @@ export const topoGenerator: ElementGenerator<TopoParams> = {
         width,
         height,
       );
+
+      if (isHeight) {
+        const elev = grayHex(0.12 + 0.88 * t);
+        for (const poly of polylines) {
+          const d = smoothPolylinePath(poly.points, poly.closed);
+          if (!d) continue;
+          contourNodes.push(
+            pathNode(
+              d,
+              poly.closed
+                ? { fill: elev }
+                : {
+                    fill: 'none',
+                    stroke: elev,
+                    'stroke-width': fmt(Math.max(2, sw * 1.4)),
+                    'stroke-linecap': 'round',
+                  },
+            ),
+          );
+        }
+        continue;
+      }
 
       const isIndex = style === 'accented' && lv % 3 === 1;
       const lineStroke = isIndex ? c0 : c1;
@@ -227,12 +266,18 @@ export const topoGenerator: ElementGenerator<TopoParams> = {
       idPrefix,
       defs,
       nodes: [
-        group(fadeEdge ? { mask: `url(#${maskId})` } : undefined, contourNodes),
+        ...(isHeight ? [layerGroup('backdrop', [rectNode(0, 0, width, height, { fill: '#000000' })])] : []),
+        layerGroup(
+          'base',
+          contourNodes,
+          fadeEdge && !isHeight ? { mask: `url(#${maskId})` } : undefined,
+        ),
       ],
       meta: {
         generatorId: 'topo',
         seed: ctx.seed,
         disableShadow: true,
+        tileUnit: ctx.tileable ? { width, height } : undefined,
       },
     };
   },

@@ -1,16 +1,16 @@
 # Blob Creator
 
-Deterministic, zero-dependency procedural SVG generator for modern websites — featuring **15 pure-math generators**, **OKLCH color harmonies**, **cohesive multi-shape sets**, optional **React components**, and a built-in **`npx` interactive Studio**.
+Deterministic, zero-dependency procedural SVG generator for modern websites — featuring **26 pure-math generators**, **OKLCH color harmonies**, **cohesive multi-shape sets**, optional **React components**, and a built-in **`npx` interactive Studio**.
 
 ## Highlights
 
 - **Zero runtime dependencies** — pure ESM & CJS TypeScript core that runs in Node, Bun, Deno, browsers, and edge workers.
 - **100% deterministic seeding** — powered by `FNV-1a` + `Mulberry32`; identical inputs always produce byte-identical SVGs with collision-free `<defs>` IDs.
-- **21 procedural generators** across 9 categories:
+- **26 procedural generators** across 9 categories:
   - **Organic & Fluid:** `blob`, `waves`, `ribbon`
   - **Atmosphere & Glow:** `aurora`, `rings`
-  - **Editorial & Linework:** `topo`, `squiggle`
-  - **Geometric & Swiss:** `bauhaus` (incl. graph-traced Truchet ribbons with weave crossings & trailing ends), `lowpoly`, `burst`
+  - **Editorial & Linework:** `topo`, `squiggle`, `terrazzo`, `frame`, `woodcut`
+  - **Geometric & Swiss:** `bauhaus` (incl. graph-traced Truchet ribbons with weave crossings & trailing ends), `lowpoly`, `burst`, `guilloche`, `weave`
   - **3D & Dimensional:** `isometric`, `dotfield`, `mesh`
   - **Botanical & Nature:** `leaf`, `cellular`
   - **Tech & Circuits:** `circuit`, `constellation`
@@ -105,7 +105,7 @@ export function HeroAccent() {
 ### CLI Generation
 
 ```bash
-# List all 15 generators and 14 curated palettes
+# List all 26 generators and 18 curated palettes
 npx blob-creator list
 
 # Generate a single SVG to a file (or stdout if --out is omitted)

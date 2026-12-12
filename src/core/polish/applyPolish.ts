@@ -18,6 +18,11 @@ export function applyPolish(
   polish: PolishOptions,
   palette: Palette,
 ): SvgScene {
+  // Height/bump maps must remain pure achromatic elevation data without motion, grain, shadow, or palette fill
+  if (scene.meta.outputMode === 'height') {
+    return scene;
+  }
+
   // Apply motion around artwork BEFORE adding static canvas background
   const animated =
     polish.motion && polish.motion !== 'none'
@@ -82,7 +87,8 @@ export function applyPolish(
     nodes = [group({ filter: `url(#${grainAlphaId})` }, nodes)];
   }
 
-  const allowShadow = polish.shadow && !animated.meta.disableShadow;
+  const allowShadow =
+    polish.shadow && !animated.meta.disableShadow && !animated.meta.tileUnit;
   if (allowShadow) {
     const shadowId = `${animated.idPrefix}-shadow`;
     const isDark = palette.theme === 'dark';
@@ -113,7 +119,10 @@ export function applyPolish(
 
   if (shouldRenderBg) {
     nodes = [
-      rectNode('0', '0', '100%', '100%', { fill: palette.background }),
+      rectNode('0', '0', '100%', '100%', {
+        fill: palette.background,
+        'data-layer': 'backdrop',
+      }),
       ...nodes,
     ];
   }

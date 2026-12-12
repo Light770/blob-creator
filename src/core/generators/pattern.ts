@@ -1,5 +1,5 @@
 import { clamp, fmt } from '../format';
-import { circleNode, el, pathNode, rectNode } from '../scene';
+import { circleNode, el, group, layerGroup, pathNode, rectNode } from '../scene';
 import type { SvgNode } from '../scene';
 import type { ElementGenerator } from '../types';
 
@@ -13,6 +13,7 @@ export interface PatternParams extends Record<string, unknown> {
     | 'chevron'
     | 'herringbone'
     | 'rings';
+  offset: 'grid' | 'half-brick' | 'half-drop';
   tileSize: number;
   strokeWidth: number;
   opacity: number;
@@ -31,8 +32,10 @@ export const patternGenerator: ElementGenerator<PatternParams> = {
   defaultSize: { width: 240, height: 240 },
   defaultContext: 'bento',
   defaultTransparentBg: true,
+  supportsTileable: true,
   defaults: {
     motif: 'crosses',
+    offset: 'grid',
     tileSize: 28,
     strokeWidth: 1.4,
     opacity: 0.45,
@@ -44,6 +47,7 @@ export const patternGenerator: ElementGenerator<PatternParams> = {
     {
       key: 'motif',
       label: 'Pattern Motif',
+      description: 'Minimal architectural micro-motif repeated across the tile lattice.',
       type: 'select',
       options: [
         { value: 'crosses', label: 'Architect Plus' },
@@ -56,6 +60,18 @@ export const patternGenerator: ElementGenerator<PatternParams> = {
         { value: 'rings', label: 'Quarter Rings' },
       ],
       group: 'shape',
+    },
+    {
+      key: 'offset',
+      label: 'Repeat Lattice',
+      description: 'Tile repeat symmetry: straight grid, half-brick row shift, or half-drop column shift.',
+      type: 'select',
+      options: [
+        { value: 'grid', label: 'Grid' },
+        { value: 'half-brick', label: 'Half-Brick' },
+        { value: 'half-drop', label: 'Half-Drop' },
+      ],
+      group: 'layout',
     },
     {
       key: 'tileSize',
@@ -172,6 +188,7 @@ export const patternGenerator: ElementGenerator<PatternParams> = {
   generate(ctx) {
     const { width, height, idPrefix, palette, rng } = ctx;
     const motif = ctx.params.motif;
+    const offset = ctx.params.offset ?? 'grid';
     const tile = Math.round(clamp(ctx.params.tileSize, 12, 80));
     const sw = clamp(ctx.params.strokeWidth, 0.8, 3.4);
     const opacity = clamp(ctx.params.opacity, 0.15, 0.9);
@@ -321,6 +338,27 @@ export const patternGenerator: ElementGenerator<PatternParams> = {
       );
     }
 
+    let patW = tile;
+    let patH = tile;
+    let finalTileNodes: SvgNode[] = tileNodes;
+    if (offset === 'half-brick') {
+      patW = tile;
+      patH = tile * 2;
+      finalTileNodes = [
+        group(undefined, tileNodes),
+        group({ transform: `translate(${fmt(half)} ${fmt(tile)})` }, tileNodes),
+        group({ transform: `translate(${fmt(-half)} ${fmt(tile)})` }, tileNodes),
+      ];
+    } else if (offset === 'half-drop') {
+      patW = tile * 2;
+      patH = tile;
+      finalTileNodes = [
+        group(undefined, tileNodes),
+        group({ transform: `translate(${fmt(tile)} ${fmt(half)})` }, tileNodes),
+        group({ transform: `translate(${fmt(tile)} ${fmt(-half)})` }, tileNodes),
+      ];
+    }
+
     const transforms: string[] = [];
     if (offsetX !== 0 || offsetY !== 0) {
       transforms.push(`translate(${offsetX} ${offsetY})`);
@@ -331,8 +369,8 @@ export const patternGenerator: ElementGenerator<PatternParams> = {
 
     const patternAttrs: Record<string, string> = {
       id: patId,
-      width: fmt(tile),
-      height: fmt(tile),
+      width: fmt(patW),
+      height: fmt(patH),
       patternUnits: 'userSpaceOnUse',
     };
     if (transforms.length > 0) {
@@ -343,12 +381,13 @@ export const patternGenerator: ElementGenerator<PatternParams> = {
       width,
       height,
       idPrefix,
-      defs: [el('pattern', patternAttrs, tileNodes)],
-      nodes: [rectNode('0', '0', '100%', '100%', { fill: `url(#${patId})` })],
+      defs: [el('pattern', patternAttrs, finalTileNodes)],
+      nodes: [layerGroup('base', [rectNode('0', '0', '100%', '100%', { fill: `url(#${patId})` })])],
       meta: {
         generatorId: 'pattern',
         seed: ctx.seed,
         disableShadow: true,
+        tileUnit: { width: patW, height: patH },
       },
     };
   },

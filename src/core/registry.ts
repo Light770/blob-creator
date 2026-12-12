@@ -7,6 +7,8 @@ import { cellularGenerator } from './generators/cellular';
 import { circuitGenerator } from './generators/circuit';
 import { constellationGenerator } from './generators/constellation';
 import { dotFieldGenerator } from './generators/dotfield';
+import { frameGenerator } from './generators/frame';
+import { guillocheGenerator } from './generators/guilloche';
 import { isometricGenerator } from './generators/isometric';
 import { leafGenerator } from './generators/leaf';
 import { lowPolyGenerator } from './generators/lowpoly';
@@ -18,8 +20,11 @@ import { patternGenerator } from './generators/pattern';
 import { ribbonGenerator } from './generators/ribbon';
 import { ringsGenerator } from './generators/rings';
 import { squiggleGenerator } from './generators/squiggle';
+import { terrazzoGenerator } from './generators/terrazzo';
 import { topoGenerator } from './generators/topo';
 import { wavesGenerator } from './generators/waves';
+import { weaveGenerator } from './generators/weave';
+import { woodcutGenerator } from './generators/woodcut';
 import { applyPolish } from './polish/applyPolish';
 import { createRng } from './prng';
 import type { SvgScene } from './scene';
@@ -27,6 +32,7 @@ import { DEFAULT_POLISH } from './types';
 import type {
   ControlDef,
   ElementGenerator,
+  OutputMode,
   PolishOptions,
   RenderRequest,
   VariationConfig,
@@ -57,6 +63,11 @@ export const GENERATORS: readonly AnyElementGenerator[] = [
   memphisGenerator,
   maskGenerator,
   patternGenerator,
+  terrazzoGenerator,
+  guillocheGenerator,
+  weaveGenerator,
+  frameGenerator,
+  woodcutGenerator,
 ];
 
 const GENERATOR_MAP = new Map<string, AnyElementGenerator>(
@@ -219,9 +230,15 @@ export function renderElement(request: RenderRequest): SvgScene {
     ...request.polish,
   };
 
+  const tileable = Boolean(request.tileable && generator.supportsTileable);
+  const outputMode: OutputMode =
+    request.outputMode === 'height' && generator.supportsHeightMap
+      ? 'height'
+      : 'color';
+
   const idPrefix = makeIdPrefix(
     generator.id,
-    `${seed}:${width}x${height}:${JSON.stringify(params)}:${request.palette.background}:${request.palette.colors.join(',')}:${JSON.stringify(polish)}`,
+    `${seed}:${width}x${height}:${JSON.stringify(params)}:${request.palette.background}:${request.palette.colors.join(',')}:${JSON.stringify(polish)}:${tileable ? 'tile' : ''}:${outputMode}`,
   );
   const rng = createRng(`${generator.id}::${seed}`);
 
@@ -233,7 +250,13 @@ export function renderElement(request: RenderRequest): SvgScene {
     height,
     params,
     palette: request.palette,
+    tileable,
+    outputMode,
   });
+
+  if (outputMode === 'height') {
+    rawScene.meta.outputMode = 'height';
+  }
 
   const polished = applyPolish(rawScene, polish, request.palette);
 

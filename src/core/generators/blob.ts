@@ -1,19 +1,23 @@
 import { adjustOklch } from '../color/oklch';
-import { clamp, fmt } from '../format';
+import { clamp, fmt, lerp } from '../format';
 import {
   closedCatmullRomPath,
+  extractIsoContours,
   fitPointSetsToCanvas,
   normalizePointsForClipPath,
   rotatePt,
 } from '../geometry';
 import type { Pt } from '../geometry';
-import { el, group, pathNode } from '../scene';
+import { el, layerGroup, pathNode } from '../scene';
 import type { SvgNode } from '../scene';
 import type { ElementGenerator } from '../types';
 
 export interface BlobParams extends Record<string, unknown> {
+  shapeMode: 'organic' | 'metaball';
   points: number;
   variance: number;
+  metaballCount: number;
+  metaballBridge: number;
   smoothness: number;
   layers: number;
   layerSpread: number;
@@ -54,9 +58,13 @@ export const blobGenerator: ElementGenerator<BlobParams> = {
   defaultSize: { width: 600, height: 600 },
   defaultContext: 'element',
   defaultTransparentBg: true,
+  supportsClipPath: true,
   defaults: {
+    shapeMode: 'organic',
     points: 7,
     variance: 0.22,
+    metaballCount: 3,
+    metaballBridge: 0.45,
     smoothness: 1.0,
     layers: 2,
     layerSpread: 0.08,
@@ -66,15 +74,60 @@ export const blobGenerator: ElementGenerator<BlobParams> = {
     scale: 0.9,
   },
   controls: [
-    { key: 'points', label: 'Vertices', type: 'slider', min: 3, max: 20, step: 1, group: 'shape' },
+    {
+      key: 'shapeMode',
+      label: 'Shape Mode',
+      description: 'Switch between classic radial organic blobs and fused metaball clusters.',
+      type: 'select',
+      options: [
+        { value: 'organic', label: 'Organic Radial' },
+        { value: 'metaball', label: 'Metaball Cluster' },
+      ],
+      group: 'shape',
+    },
+    {
+      key: 'points',
+      label: 'Vertices',
+      description: 'Number of radial control points around the blob perimeter.',
+      type: 'slider',
+      min: 3,
+      max: 20,
+      step: 1,
+      group: 'shape',
+      when: (p) => p.shapeMode !== 'metaball',
+    },
     {
       key: 'variance',
       label: 'Organic Variance',
+      description: 'Radial amplitude irregularity of the blob contour.',
       type: 'slider',
       min: 0.05,
       max: 0.48,
       step: 0.01,
       group: 'shape',
+      when: (p) => p.shapeMode !== 'metaball',
+    },
+    {
+      key: 'metaballCount',
+      label: 'Metaballs',
+      description: 'Number of fused energy droplets in the metaball cluster.',
+      type: 'slider',
+      min: 2,
+      max: 5,
+      step: 1,
+      group: 'shape',
+      when: (p) => p.shapeMode === 'metaball',
+    },
+    {
+      key: 'metaballBridge',
+      label: 'Fusion Bridge',
+      description: 'Controls how strongly adjacent metaballs pinch and merge together.',
+      type: 'slider',
+      min: 0.25,
+      max: 0.85,
+      step: 0.05,
+      group: 'shape',
+      when: (p) => p.shapeMode === 'metaball',
     },
     {
       key: 'smoothness',
@@ -189,11 +242,23 @@ export const blobGenerator: ElementGenerator<BlobParams> = {
       params: { points: 9, variance: 0.27, smoothness: 1.0, layers: 3, layerSpread: 0.1, fillMode: 'gradient', scale: 0.9 },
       polish: { grain: 0.03, shadow: false, transparentBg: true },
     },
+    {
+      id: 'blob-metaball-fusion',
+      name: 'Metaball Fusion',
+      theme: 'both',
+      seed: 'liquid-merge-11',
+      paletteId: 'sunset-coral',
+      params: { shapeMode: 'metaball', metaballCount: 3, metaballBridge: 0.5, smoothness: 1.05, layers: 2, layerSpread: 0.09, fillMode: 'gradient', scale: 0.9 },
+      polish: { grain: 0.02, shadow: true, transparentBg: true },
+    },
   ],
   generate(ctx) {
     const { width, height, idPrefix, palette, rng } = ctx;
+    const shapeMode = ctx.params.shapeMode === 'metaball' ? 'metaball' : 'organic';
     const points = Math.round(clamp(ctx.params.points, 3, 20));
     const variance = clamp(ctx.params.variance, 0.05, 0.48);
+    const metaballCount = Math.round(clamp(ctx.params.metaballCount ?? 3, 2, 5));
+    const metaballBridge = clamp(ctx.params.metaballBridge ?? 0.45, 0.25, 0.85);
     const smoothness = clamp(ctx.params.smoothness, 0.6, 1.3);
     const layers = Math.round(clamp(ctx.params.layers, 1, 6));
     const layerSpread = clamp(ctx.params.layerSpread, 0.04, 0.16);
@@ -206,23 +271,78 @@ export const blobGenerator: ElementGenerator<BlobParams> = {
     const styleRng = rng.fork('style');
     const layerRng = rng.fork('layers');
 
-    const baseAngle = shapeRng.range(0, Math.PI * 2);
-    const rawHero = buildBlobPoints(points, variance, baseAngle, shapeRng);
+    const rawSets: Pt[][] = [];
 
-    // Build all layers in local coordinates first, then auto-center & fit together
-    const rawSets: Pt[][] = [rawHero];
-    for (let i = 1; i < layers; i++) {
-      const layerScale = 1 + i * layerSpread;
-      const rot = layerRng.range(16, 40) * (i % 2 === 0 ? -1 : 1);
-      const dx = layerRng.range(-10, 10) * (1 + i * 0.25);
-      const dy = layerRng.range(-10, 10) * (1 + i * 0.25);
-      const pts = buildBlobPoints(
-        points,
-        variance * 0.9,
-        baseAngle + (rot * Math.PI) / 180,
-        layerRng,
-      ).map((p) => ({ x: p.x * layerScale + dx, y: p.y * layerScale + dy }));
-      rawSets.push(pts);
+    if (shapeMode === 'metaball') {
+      const balls: { x: number; y: number; r: number }[] = [];
+      for (let k = 0; k < metaballCount; k++) {
+        const a = (k / metaballCount) * Math.PI * 2 + shapeRng.range(-0.45, 0.45);
+        const dist = k === 0 && metaballCount >= 3 ? shapeRng.range(0, 26) : shapeRng.range(38, 82);
+        balls.push({
+          x: Math.cos(a) * dist,
+          y: Math.sin(a) * dist,
+          r: shapeRng.range(28, 52),
+        });
+      }
+
+      const gridN = 64;
+      const span = 360;
+      const halfSpan = span * 0.5;
+      const field: number[][] = [];
+      for (let r = 0; r <= gridN; r++) {
+        const row: number[] = [];
+        const fy = -halfSpan + (r / gridN) * span;
+        for (let c = 0; c <= gridN; c++) {
+          const fx = -halfSpan + (c / gridN) * span;
+          let sum = 0;
+          for (const b of balls) {
+            const dx = fx - b.x;
+            const dy = fy - b.y;
+            sum += (b.r * b.r) / (dx * dx + dy * dy + 12);
+          }
+          row.push(sum);
+        }
+        field.push(row);
+      }
+
+      const baseThreshold = lerp(1.35, 0.55, metaballBridge);
+      for (let i = 0; i < layers; i++) {
+        const t = Math.max(0.18, baseThreshold * (1 - i * layerSpread * 1.4));
+        const contours = extractIsoContours(field, gridN, gridN, t, span, span);
+        const sorted = [...contours].sort((a, b) => {
+          if (a.closed !== b.closed) return a.closed ? -1 : 1;
+          return b.points.length - a.points.length;
+        });
+        const best = sorted[0];
+        if (best && best.points.length >= 6) {
+          const step = Math.max(1, Math.floor(best.points.length / 44));
+          const decimated = best.points
+            .filter((_, idx) => idx % step === 0)
+            .map((p) => ({ x: p.x - halfSpan, y: p.y - halfSpan }));
+          rawSets.push(decimated.length >= 4 ? decimated : best.points.map((p) => ({ x: p.x - halfSpan, y: p.y - halfSpan })));
+        } else {
+          rawSets.push(buildBlobPoints(points, variance, i * 0.3, shapeRng));
+        }
+      }
+    } else {
+      const baseAngle = shapeRng.range(0, Math.PI * 2);
+      const rawHero = buildBlobPoints(points, variance, baseAngle, shapeRng);
+
+      // Build all layers in local coordinates first, then auto-center & fit together
+      rawSets.push(rawHero);
+      for (let i = 1; i < layers; i++) {
+        const layerScale = 1 + i * layerSpread;
+        const rot = layerRng.range(16, 40) * (i % 2 === 0 ? -1 : 1);
+        const dx = layerRng.range(-10, 10) * (1 + i * 0.25);
+        const dy = layerRng.range(-10, 10) * (1 + i * 0.25);
+        const pts = buildBlobPoints(
+          points,
+          variance * 0.9,
+          baseAngle + (rot * Math.PI) / 180,
+          layerRng,
+        ).map((p) => ({ x: p.x * layerScale + dx, y: p.y * layerScale + dy }));
+        rawSets.push(pts);
+      }
     }
 
     const rotatedSets = rawSets.map((pts) =>
@@ -364,7 +484,7 @@ export const blobGenerator: ElementGenerator<BlobParams> = {
       height,
       idPrefix,
       defs,
-      nodes: [group({ 'data-layer': 'blob-stack' }, layerNodes)],
+      nodes: [layerGroup('base', layerNodes)],
       meta: {
         generatorId: 'blob',
         seed: ctx.seed,

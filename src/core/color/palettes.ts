@@ -99,6 +99,62 @@ export const CURATED_PALETTES: readonly Palette[] = [
     background: 'transparent',
     colors: ['#22d3ee', '#f472b6', '#a855f7', '#34d399', '#e2e8f0'],
   },
+  {
+    id: 'risograph-amber',
+    name: 'Risograph Amber',
+    theme: 'light',
+    background: '#f7f2e7',
+    colors: ['#e63b2e', '#1d4ed8', '#d97706', '#1c1917', '#fde68a'],
+  },
+  {
+    id: 'atelier-linen',
+    name: 'Atelier Linen',
+    theme: 'light',
+    background: '#f5f0e6',
+    colors: ['#2b2118', '#5c6b4d', '#b07d4f', '#8c7b6b', '#ddd3c2'],
+  },
+  {
+    id: 'oxblood-vellum',
+    name: 'Oxblood Vellum',
+    theme: 'light',
+    background: '#f3ede4',
+    colors: ['#6b1420', '#181514', '#b8863b', '#a85751', '#dfd3c3'],
+  },
+  {
+    id: 'prussian-litho',
+    name: 'Prussian Litho',
+    theme: 'light',
+    background: '#f0f2f4',
+    colors: ['#102a43', '#2b6cb0', '#9c4221', '#486581', '#bcccdc'],
+  },
+  {
+    id: 'cedar-timber',
+    name: 'Cedar Timber',
+    theme: 'light',
+    background: '#f3e7d7',
+    colors: ['#6b3e21', '#a4683b', '#c9935b', '#42220f', '#e0c097'],
+  },
+  {
+    id: 'smoked-walnut',
+    name: 'Smoked Walnut',
+    theme: 'dark',
+    background: '#1a120d',
+    colors: ['#c69463', '#8b5934', '#e3c49f', '#59371e', '#342014'],
+  },
+  {
+    id: 'champagne-dial',
+    name: 'Champagne Dial',
+    theme: 'light',
+    background: '#f2ece1',
+    colors: ['#24344d', '#8c7248', '#b89f72', '#172030', '#dfd5c3'],
+  },
+  {
+    id: 'cobalt-enamel',
+    name: 'Flinqué Cobalt',
+    theme: 'dark',
+    background: '#0d1b2e',
+    colors: ['#8db8e8', '#3c6ea5', '#dbe8f8', '#1b385c', '#c8a96e'],
+  },
 ];
 
 export const DEFAULT_PALETTE_ID = 'saas-indigo';

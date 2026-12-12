@@ -22,15 +22,17 @@ export function svgToCssDataUri(svg: string): string {
 
 /** Returns ready-to-paste CSS background declarations for an SvgScene. */
 export function exportCssBackground(scene: SvgScene): string {
-  const isPattern = scene.meta.generatorId === 'pattern';
+  const isTileable =
+    scene.meta.generatorId === 'pattern' || Boolean(scene.meta.tileUnit);
   const svg = exportSvg(scene, {
     minify: true,
-    includeDimensions: isPattern,
+    includeDimensions: isTileable,
   });
   const uri = svgToCssDataUri(svg);
 
-  if (isPattern) {
-    return `background-image: ${uri};\nbackground-repeat: repeat;`;
+  if (isTileable) {
+    const repeatMode = scene.meta.tileUnit?.horizontalOnly ? 'repeat-x' : 'repeat';
+    return `background-image: ${uri};\nbackground-repeat: ${repeatMode};`;
   }
   return `background-image: ${uri};\nbackground-size: cover;\nbackground-position: center;\nbackground-repeat: no-repeat;`;
 }

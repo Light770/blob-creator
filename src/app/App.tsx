@@ -150,6 +150,12 @@ export function App() {
       <PolishControls
         polish={studio.polish}
         shadowSupported={!studio.scene.meta.disableShadow}
+        supportsTileable={studio.generator.supportsTileable}
+        tileable={studio.tileable}
+        onToggleTileable={studio.setTileable}
+        supportsHeightMap={studio.generator.supportsHeightMap}
+        outputMode={studio.outputMode}
+        onChangeOutputMode={studio.setOutputMode}
         onUpdatePolish={studio.updatePolish}
       />
     </>

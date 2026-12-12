@@ -47,7 +47,7 @@ function ControlField({
     return (
       <div className="flex flex-col gap-0.5">
         <div className="flex items-center justify-between text-xs">
-          <label htmlFor={id} className="font-medium text-zinc-800">
+          <label htmlFor={id} title={ctrl.description} className="font-medium text-zinc-800">
             {ctrl.label}
           </label>
           <span className="tabular-nums rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-[11px] text-zinc-700">
@@ -74,7 +74,7 @@ function ControlField({
     const checked = Boolean(value);
     return (
       <div className="flex items-center justify-between py-0.5">
-        <label htmlFor={id} className="cursor-pointer text-xs font-medium text-zinc-800">
+        <label htmlFor={id} title={ctrl.description} className="cursor-pointer text-xs font-medium text-zinc-800">
           {ctrl.label}
         </label>
         <span className="relative inline-flex h-5 w-9 shrink-0 items-center">
@@ -103,7 +103,7 @@ function ControlField({
   if (ctrl.options.length <= 3) {
     return (
       <div className="flex flex-col gap-1.5">
-        <span id={`${id}-label`} className="text-xs font-medium text-zinc-800">
+        <span id={`${id}-label`} title={ctrl.description} className="text-xs font-medium text-zinc-800">
           {ctrl.label}
         </span>
         <div
@@ -136,7 +136,7 @@ function ControlField({
 
   return (
     <div className="flex flex-col gap-1">
-      <label htmlFor={id} className="text-xs font-medium text-zinc-800">
+      <label htmlFor={id} title={ctrl.description} className="text-xs font-medium text-zinc-800">
         {ctrl.label}
       </label>
       <select

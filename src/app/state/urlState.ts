@@ -8,6 +8,7 @@ import {
 import type {
   MotionPreset,
   MotionSpeed,
+  OutputMode,
   Palette,
   PolishOptions,
   PreviewContextId,
@@ -28,6 +29,8 @@ export interface StudioUrlState {
   setCount: number;
   setCohesion: SetCohesion;
   sizeId?: string;
+  tileable?: boolean;
+  outputMode?: OutputMode;
 }
 
 const VALID_SURFACES: PreviewSurface[] = ['light', 'dark', 'checker'];
@@ -148,6 +151,8 @@ export function parseStudioUrl(search: string): StudioUrlState | null {
         : gen.defaultContext;
 
   const sizeId = sp.get('sz') ?? 'auto';
+  const tileable = sp.get('tl') === '1';
+  const outputMode: OutputMode = sp.get('om') === 'height' ? 'height' : 'color';
 
   return {
     generatorId: gen.id,
@@ -160,6 +165,8 @@ export function parseStudioUrl(search: string): StudioUrlState | null {
     setCount,
     setCohesion,
     sizeId,
+    tileable,
+    outputMode,
   };
 }
 
@@ -206,6 +213,8 @@ export function serializeStudioUrl(state: StudioUrlState): string {
   if (state.setCohesion !== 'balanced') sp.set('coh', state.setCohesion);
   if (state.sizeId && state.sizeId !== 'auto') sp.set('sz', state.sizeId);
   if (state.contextMode !== gen.defaultContext) sp.set('ctx', state.contextMode);
+  if (state.tileable) sp.set('tl', '1');
+  if (state.outputMode === 'height') sp.set('om', 'height');
 
   return `?${sp.toString()}`;
 }

@@ -1,6 +1,6 @@
 import { adjustOklch } from '../color/oklch';
 import { clamp, fmt } from '../format';
-import { circleNode, el, group, pathNode, rectNode } from '../scene';
+import { circleNode, el, layerGroup, pathNode, rectNode } from '../scene';
 import type { SvgNode } from '../scene';
 import type { ElementGenerator } from '../types';
 
@@ -327,7 +327,7 @@ export const ringsGenerator: ElementGenerator<RingsParams> = {
       idPrefix,
       defs,
       nodes: [
-        group(fadeEdge ? { mask: `url(#${maskId})` } : undefined, nodes),
+        layerGroup('stroke', nodes, fadeEdge ? { mask: `url(#${maskId})` } : undefined),
       ],
       meta: {
         generatorId: 'rings',

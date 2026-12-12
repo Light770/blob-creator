@@ -1,6 +1,6 @@
 import { adjustOklch } from '../color/oklch';
 import { clamp, fmt } from '../format';
-import { el, ellipseNode, group, rectNode } from '../scene';
+import { el, ellipseNode, group, layerGroup, rectNode } from '../scene';
 import type { SvgNode } from '../scene';
 import type { ElementGenerator } from '../types';
 
@@ -237,7 +237,7 @@ export const auroraGenerator: ElementGenerator<AuroraParams> = {
       defs,
       nodes: [
         group({ 'clip-path': `url(#${clipId})` }, [
-          group({ filter: `url(#${blurId})` }, orbNodes),
+          layerGroup('base', orbNodes, { filter: `url(#${blurId})` }),
         ]),
       ],
       meta: {

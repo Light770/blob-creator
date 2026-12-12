@@ -7,7 +7,7 @@ import {
   rotatePt,
 } from '../geometry';
 import type { Pt } from '../geometry';
-import { circleNode, el, group, pathNode, rectNode } from '../scene';
+import { circleNode, el, group, layerGroup, pathNode, rectNode } from '../scene';
 import type { SvgNode } from '../scene';
 import type { ElementGenerator } from '../types';
 
@@ -15,7 +15,7 @@ export type LeafSilhouette = 'lanceolate' | 'eucalyptus' | 'ginkgo' | 'heart' | 
 export type BlossomStyle = 'none' | 'berries' | 'buds' | 'flowers' | 'cosmos';
 
 export interface LeafParams extends Record<string, unknown> {
-  style: 'sprig' | 'fern' | 'monstera' | 'cluster';
+  style: 'sprig' | 'fern' | 'monstera' | 'cluster' | 'wreath' | 'rosette' | 'border';
   leafShape: LeafSilhouette;
   stems: number;
   leaves: number;
@@ -236,12 +236,16 @@ export const leafGenerator: ElementGenerator<LeafParams> = {
     {
       key: 'style',
       label: 'Botanical Form',
+      description: 'Structural arrangement: sprig, fern, monstera, bouquet, wreath, rosette, or garland border.',
       type: 'select',
       options: [
         { value: 'sprig', label: 'Botanical Sprig' },
         { value: 'fern', label: 'Fern Frond' },
         { value: 'monstera', label: 'Monstera Leaf' },
         { value: 'cluster', label: 'Foliage Bouquet' },
+        { value: 'wreath', label: 'Laurel Wreath' },
+        { value: 'rosette', label: 'Botanical Rosette' },
+        { value: 'border', label: 'Garland Border' },
       ],
       group: 'shape',
     },
@@ -486,6 +490,43 @@ export const leafGenerator: ElementGenerator<LeafParams> = {
       },
       polish: { grain: 0.02, shadow: true, transparentBg: true },
     },
+    {
+      id: 'leaf-laurel-wreath',
+      name: 'Laurel Wreath',
+      theme: 'light',
+      seed: 'laurel-ring-29',
+      paletteId: 'atelier-linen',
+      params: {
+        style: 'wreath',
+        leafShape: 'lanceolate',
+        leaves: 12,
+        blossoms: 'berries',
+        leafWidth: 0.42,
+        veins: true,
+        fillMode: 'duotone',
+        scale: 0.88,
+      },
+      polish: { grain: 0.02, shadow: false, transparentBg: true },
+    },
+    {
+      id: 'leaf-botanical-rosette',
+      name: 'Botanical Rosette',
+      theme: 'both',
+      seed: 'rosette-bloom-17',
+      paletteId: 'botanical-sage',
+      params: {
+        style: 'rosette',
+        leafShape: 'ginkgo',
+        stems: 2,
+        leaves: 10,
+        blossoms: 'cosmos',
+        leafWidth: 0.46,
+        veins: true,
+        fillMode: 'gradient',
+        scale: 0.88,
+      },
+      polish: { grain: 0.02, shadow: true, transparentBg: true },
+    },
   ],
   generate(ctx) {
     const { width, height, idPrefix, palette, rng } = ctx;
@@ -726,6 +767,159 @@ export const leafGenerator: ElementGenerator<LeafParams> = {
             24,
             3,
           );
+        }
+      }
+    } else if (style === 'wreath') {
+      const radius = 132;
+      for (const side of [-1, 1]) {
+        const arcPts: Pt[] = [];
+        const arcSteps = 18;
+        const startA = Math.PI * 0.56;
+        const endA = Math.PI * 1.42;
+        for (let i = 0; i <= arcSteps; i++) {
+          const u = i / arcSteps;
+          const a = Math.PI * 0.5 + side * (u * (endA - startA) + 0.14);
+          arcPts.push({ x: Math.cos(a) * radius, y: Math.sin(a) * radius });
+        }
+        shapes.push({
+          kind: 'stem',
+          pts: arcPts,
+          colorIdx: 2,
+          opacity: 0.84,
+        });
+
+        const perSide = Math.max(4, Math.round(leaves * 0.85));
+        for (let i = 0; i < perSide; i++) {
+          const u = (i + 0.5) / perSide;
+          const a = Math.PI * 0.5 + side * (u * (endA - startA) + 0.14);
+          const pt = { x: Math.cos(a) * radius, y: Math.sin(a) * radius };
+          const tangent = a + side * Math.PI * 0.5;
+          const env = 0.72 + Math.sin(u * Math.PI) * 0.36;
+          const leafLen = 46 * env;
+          const halfW = leafLen * leafWidth * 0.54;
+          for (const lr of [-1, 1]) {
+            const leafAngle = tangent + lr * 0.62 + bRng.range(-0.08, 0.08);
+            shapes.push({
+              kind: 'leaf',
+              pts: transformLeaf(
+                buildLeafOutline(leafLen, halfW, bRng.range(-0.05, 0.05), leafShape),
+                pt.x,
+                pt.y,
+                leafAngle,
+              ),
+              colorIdx: (i + (lr > 0 ? 1 : 0)) % 3,
+              opacity: 0.86,
+            });
+            if (veins) {
+              shapes.push({
+                kind: 'vein',
+                pts: [
+                  pt,
+                  {
+                    x: pt.x + Math.cos(leafAngle) * leafLen * 0.68,
+                    y: pt.y + Math.sin(leafAngle) * leafLen * 0.68,
+                  },
+                ],
+                colorIdx: 2,
+                opacity: 0.4,
+              });
+            }
+          }
+          if (blossoms !== 'none' && i % 3 === 1) {
+            addBlossom(pt, tangent + side * 0.3, 18, 3);
+          }
+        }
+      }
+    } else if (style === 'rosette') {
+      const rings = stems >= 2 ? 2 : 1;
+      for (let rIdx = 0; rIdx < rings; rIdx++) {
+        const ringCount = rIdx === 0 ? leaves : Math.max(4, Math.round(leaves * 0.65));
+        const len = (rIdx === 0 ? 132 : 84) * (0.75 + stemLength * 0.25);
+        const halfW = len * leafWidth * 0.56;
+        const phase = rIdx * (Math.PI / ringCount);
+        for (let i = 0; i < ringCount; i++) {
+          const angle = (i / ringCount) * Math.PI * 2 + phase + bRng.range(-0.04, 0.04);
+          const ox = Math.cos(angle) * (rIdx === 0 ? 18 : 10);
+          const oy = Math.sin(angle) * (rIdx === 0 ? 18 : 10);
+          shapes.push({
+            kind: 'leaf',
+            pts: transformLeaf(
+              buildLeafOutline(len, halfW, bRng.range(-0.04, 0.04), leafShape),
+              ox,
+              oy,
+              angle,
+            ),
+            colorIdx: (i + rIdx) % 3,
+            opacity: rIdx === 0 ? 0.85 : 0.94,
+          });
+          if (veins) {
+            shapes.push({
+              kind: 'vein',
+              pts: [
+                { x: ox, y: oy },
+                { x: ox + Math.cos(angle) * len * 0.72, y: oy + Math.sin(angle) * len * 0.72 },
+              ],
+              colorIdx: 2,
+              opacity: 0.42,
+            });
+          }
+        }
+      }
+      if (blossoms !== 'none') {
+        addBlossom({ x: 0, y: 0 }, 0, 32, 3);
+      }
+    } else if (style === 'border') {
+      const span = 185 * (0.7 + stemLength * 0.3);
+      const waveAmp = curvature * 42;
+      const stemPts: Pt[] = [];
+      for (let i = 0; i <= 20; i++) {
+        const u = i / 20;
+        const x = lerp(-span, span, u);
+        const y = Math.sin(u * Math.PI * 2) * waveAmp;
+        stemPts.push({ x, y });
+      }
+      shapes.push({ kind: 'stem', pts: stemPts, colorIdx: 2, opacity: 0.85 });
+
+      for (let i = 0; i < leaves; i++) {
+        const u = (i + 0.5) / leaves;
+        const x = lerp(-span * 0.92, span * 0.92, u);
+        const y = Math.sin(u * Math.PI * 2) * waveAmp;
+        const dy = Math.cos(u * Math.PI * 2) * Math.PI * 2 * waveAmp;
+        const tangent = Math.atan2(dy, span * 2);
+        const sides = arrangement === 'opposite' ? [-1, 1] : [i % 2 === 0 ? -1 : 1];
+        const env = 0.75 + Math.sin(u * Math.PI) * 0.32;
+        const leafLen = 54 * env;
+        const halfW = leafLen * leafWidth * 0.55;
+        for (const side of sides) {
+          const leafAngle = tangent + side * 0.72 + bRng.range(-0.08, 0.08);
+          shapes.push({
+            kind: 'leaf',
+            pts: transformLeaf(
+              buildLeafOutline(leafLen, halfW, bRng.range(-0.05, 0.05), leafShape),
+              x,
+              y,
+              leafAngle,
+            ),
+            colorIdx: (i + (side > 0 ? 1 : 0)) % 3,
+            opacity: 0.86,
+          });
+          if (veins) {
+            shapes.push({
+              kind: 'vein',
+              pts: [
+                { x, y },
+                {
+                  x: x + Math.cos(leafAngle) * leafLen * 0.7,
+                  y: y + Math.sin(leafAngle) * leafLen * 0.7,
+                },
+              ],
+              colorIdx: 2,
+              opacity: 0.4,
+            });
+          }
+        }
+        if (blossoms !== 'none' && i % 3 === 1) {
+          addBlossom({ x, y }, tangent + (i % 2 === 0 ? 0.5 : -0.5), 20, 3);
         }
       }
     } else {
@@ -1008,11 +1202,9 @@ export const leafGenerator: ElementGenerator<LeafParams> = {
       idPrefix,
       defs,
       nodes: [
-        group({ 'data-layer': 'botanical-leaves' }, [
-          ...stemNodes,
-          ...maskedLeavesAndVeins,
-          ...blossomNodes,
-        ]),
+        ...(stemNodes.length > 0 ? [layerGroup('stroke', stemNodes)] : []),
+        layerGroup('base', maskedLeavesAndVeins),
+        ...(blossomNodes.length > 0 ? [layerGroup('accent', blossomNodes)] : []),
       ],
       meta: {
         generatorId: 'leaf',

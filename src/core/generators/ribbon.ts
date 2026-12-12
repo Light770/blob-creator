@@ -2,7 +2,7 @@ import { adjustOklch, hexToOklch, oklchToHex } from '../color/oklch';
 import { clamp, fmt, lerp } from '../format';
 import { closedCatmullRomPath, openCatmullRomPath } from '../geometry';
 import type { Pt } from '../geometry';
-import { el, group, pathNode, rectNode } from '../scene';
+import { el, group, layerGroup, pathNode, rectNode } from '../scene';
 import type { SvgNode } from '../scene';
 import type { ElementGenerator } from '../types';
 
@@ -467,7 +467,7 @@ export const ribbonGenerator: ElementGenerator<RibbonParams> = {
       height,
       idPrefix,
       defs,
-      nodes: [group(fadeEdge ? { mask: `url(#${maskId})` } : undefined, rotated)],
+      nodes: [layerGroup('base', rotated, fadeEdge ? { mask: `url(#${maskId})` } : undefined)],
       meta: {
         generatorId: 'ribbon',
         seed: ctx.seed,

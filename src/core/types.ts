@@ -22,6 +22,8 @@ export type HarmonyMode =
   | 'monochrome';
 
 export type SetCohesion = 'tight' | 'balanced' | 'playful' | 'eclectic';
+export type OutputMode = 'color' | 'height';
+export type SemanticLayer = 'backdrop' | 'base' | 'accent' | 'stroke' | 'detail';
 
 export type VariationConfig =
   | number
@@ -98,6 +100,7 @@ export type ControlDef<P> =
   | {
       key: keyof P & string;
       label: string;
+      description?: string;
       type: 'slider';
       min: number;
       max: number;
@@ -110,6 +113,7 @@ export type ControlDef<P> =
   | {
       key: keyof P & string;
       label: string;
+      description?: string;
       type: 'toggle';
       group?: ControlGroup;
       when?: (params: P) => boolean;
@@ -117,6 +121,7 @@ export type ControlDef<P> =
   | {
       key: keyof P & string;
       label: string;
+      description?: string;
       type: 'select';
       options: readonly { value: string; label: string }[];
       group?: ControlGroup;
@@ -141,6 +146,10 @@ export interface GenerateContext<P> {
   height: number;
   params: P;
   palette: Palette;
+  /** True when toroidal / seamless tiling is requested. */
+  tileable?: boolean;
+  /** Output color mode ('color' or monochrome 'height' elevation map). */
+  outputMode?: OutputMode;
 }
 
 export interface ElementGenerator<
@@ -156,6 +165,12 @@ export interface ElementGenerator<
   defaultContext: PreviewContextId;
   /** Whether standalone transparent background is preferred by default. */
   defaultTransparentBg: boolean;
+  /** Capability flag: generator supports seamless toroidal/periodic tiling. */
+  supportsTileable?: boolean;
+  /** Capability flag: generator emits normalized CSS clip-path silhouettes. */
+  supportsClipPath?: boolean;
+  /** Capability flag: generator supports monochrome elevation heightmap output. */
+  supportsHeightMap?: boolean;
   defaults: P;
   controls: readonly ControlDef<P>[];
   presets: readonly Preset<P>[];
@@ -190,4 +205,8 @@ export interface RenderRequest<
    * Jitters active controls around `params` using the seed while staying within clamped bounds.
    */
   variation?: VariationConfig;
+  /** Enable seamless toroidal/periodic tiling (when supported by generator). */
+  tileable?: boolean;
+  /** Output mode ('color' default, or 'height' monochrome elevation map when supported). */
+  outputMode?: OutputMode;
 }

@@ -2,7 +2,7 @@ import { adjustOklch } from '../color/oklch';
 import { clamp, fmt } from '../format';
 import { openCatmullRomPath } from '../geometry';
 import type { Pt } from '../geometry';
-import { circleNode, el, group, pathNode, polygonNode, rectNode } from '../scene';
+import { circleNode, el, group, layerGroup, pathNode, polygonNode, rectNode } from '../scene';
 import type { SvgNode } from '../scene';
 import type { ElementGenerator } from '../types';
 
@@ -660,7 +660,7 @@ export const opArtGenerator: ElementGenerator<OpArtParams> = {
       height,
       idPrefix,
       defs,
-      nodes: [group({ 'clip-path': `url(#${clipId})` }, inner)],
+      nodes: [group({ 'clip-path': `url(#${clipId})` }, [layerGroup('base', inner)])],
       meta: {
         generatorId: 'opart',
         seed: ctx.seed,

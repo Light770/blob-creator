@@ -1,6 +1,6 @@
 {
   "name": "blob-creator",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Deterministic, zero-dependency procedural SVG generator with 21 generators, OKLCH palettes, optional React components, and an npx interactive Studio.",
   "author": "Elie Annestay",
   "license": "MIT",
@@ -50,10 +50,14 @@
   "scripts": {
     "dev": "vite",
     "dev:docs": "vite --config website/vite.config.ts",
+    "dev:print": "vite --config print-studio/vite.config.ts",
+    "dev:figma": "vite --config figma-plugin/vite.config.ts",
     "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
     "build:lib": "tsup",
     "build:studio": "vite build",
     "build:docs": "vite build --config website/vite.config.ts",
+    "build:print": "vite build --config print-studio/vite.config.ts",
+    "build:figma": "tsup --config figma-plugin/tsup.config.ts && vite build --config figma-plugin/vite.config.ts",
     "build": "npm run clean && tsc --noEmit && npm run build:lib && npm run build:studio",
     "preview": "vite preview --outDir dist/studio",
     "preview:docs": "vite preview --config website/vite.config.ts",
@@ -62,6 +66,8 @@
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
     "typecheck:docs": "tsc -p website/tsconfig.json --noEmit",
+    "typecheck:print": "tsc -p print-studio/tsconfig.json --noEmit",
+    "typecheck:figma": "tsc -p figma-plugin/tsconfig.json --noEmit",
     "prepublishOnly": "npm run typecheck && npm test && npm run build"
   },
   "peerDependencies": {

@@ -1,8 +1,8 @@
 import { adjustOklch } from '../color/oklch';
-import { clamp, fmt } from '../format';
+import { clamp, fmt, grayHex } from '../format';
 import { fitPointSetsToCanvas } from '../geometry';
 import type { Pt } from '../geometry';
-import { group, polygonNode } from '../scene';
+import { layerGroup, polygonNode, rectNode } from '../scene';
 import type { SvgNode } from '../scene';
 import type { ElementGenerator } from '../types';
 
@@ -50,6 +50,7 @@ export const isometricGenerator: ElementGenerator<IsometricParams> = {
   defaultSize: { width: 600, height: 600 },
   defaultContext: 'element',
   defaultTransparentBg: true,
+  supportsHeightMap: true,
   defaults: {
     layout: 'cluster',
     blocks: 7,
@@ -352,16 +353,21 @@ export const isometricGenerator: ElementGenerator<IsometricParams> = {
       stroke: string;
     }
 
+    const isHeight = ctx.outputMode === 'height';
+    const maxTopZ = boxes.reduce((acc, b) => Math.max(acc, b.z + b.dz), 0.1);
     const activeColors = palette.colors.slice(0, 3);
     const faces: RawFace[] = [];
 
     for (const box of boxes) {
       const baseHex = activeColors[box.colorIndex % activeColors.length] ?? '#4f46e5';
-      const topColor = adjustOklch(baseHex, { l: contrast * 0.95 });
-      const leftColor = baseHex;
-      const rightColor = adjustOklch(baseHex, { l: -contrast * 1.15 });
-      const strokeColor =
-        style === 'wireframe'
+      const normH = clamp((box.z + box.dz) / maxTopZ, 0, 1);
+      const topElev = 0.35 + 0.65 * normH;
+      const topColor = isHeight ? grayHex(topElev) : adjustOklch(baseHex, { l: contrast * 0.95 });
+      const leftColor = isHeight ? grayHex(topElev * 0.72) : baseHex;
+      const rightColor = isHeight ? grayHex(topElev * 0.52) : adjustOklch(baseHex, { l: -contrast * 1.15 });
+      const strokeColor = isHeight
+        ? topColor
+        : style === 'wireframe'
           ? adjustOklch(baseHex, { l: palette.theme === 'dark' ? 0.18 : -0.15 })
           : adjustOklch(baseHex, { l: -0.22 });
 
@@ -389,7 +395,7 @@ export const isometricGenerator: ElementGenerator<IsometricParams> = {
 
     const swScaled = strokeWidth * (Math.min(width, height) / 600);
     const faceNodes: SvgNode[] = faces.map((face, idx) => {
-      if (style === 'wireframe') {
+      if (!isHeight && style === 'wireframe') {
         return polygonNode(fittedPolys[idx], {
           fill: face.fill,
           'fill-opacity': '0.16',
@@ -400,9 +406,9 @@ export const isometricGenerator: ElementGenerator<IsometricParams> = {
       }
       return polygonNode(fittedPolys[idx], {
         fill: face.fill,
-        stroke: style === 'outlined' ? face.stroke : face.fill,
-        'stroke-width': style === 'outlined' ? fmt(swScaled) : '0.6',
-        'stroke-opacity': style === 'outlined' ? '0.65' : '1',
+        stroke: !isHeight && style === 'outlined' ? face.stroke : face.fill,
+        'stroke-width': !isHeight && style === 'outlined' ? fmt(swScaled) : '0.6',
+        'stroke-opacity': !isHeight && style === 'outlined' ? '0.65' : '1',
         'stroke-linejoin': 'round',
       });
     });
@@ -412,7 +418,10 @@ export const isometricGenerator: ElementGenerator<IsometricParams> = {
       height,
       idPrefix,
       defs: [],
-      nodes: [group({ 'data-layer': 'isometric-stack' }, faceNodes)],
+      nodes: [
+        ...(isHeight ? [layerGroup('backdrop', [rectNode(0, 0, width, height, { fill: '#000000' })])] : []),
+        layerGroup('base', faceNodes),
+      ],
       meta: {
         generatorId: 'isometric',
         seed: ctx.seed,

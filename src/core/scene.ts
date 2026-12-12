@@ -1,4 +1,5 @@
 import { fmt } from './format';
+import type { OutputMode, SemanticLayer } from './types';
 
 export type SvgAttrValue = string | number | boolean | undefined;
 
@@ -26,6 +27,10 @@ export interface SvgSceneMeta {
   normalizedClipPathD?: string;
   /** Deterministic clipPath ID for CSS url(#...) export. */
   clipPathId?: string;
+  /** Repeating tile unit dimensions when generated in seamless/tileable mode. */
+  tileUnit?: { width: number; height: number; horizontalOnly?: boolean };
+  /** Output mode ('color' or 'height'). */
+  outputMode?: OutputMode;
 }
 
 export interface SvgScene {
@@ -55,6 +60,15 @@ export function group(
   children: SvgNode[],
 ): SvgNode {
   return el('g', attrs, children);
+}
+
+/** Semantic layer group tagged with `data-layer="..."` for host editors & CSS. */
+export function layerGroup(
+  layer: SemanticLayer,
+  children: SvgNode[],
+  extraAttrs?: Record<string, SvgAttrValue>,
+): SvgNode {
+  return group({ 'data-layer': layer, ...extraAttrs }, children);
 }
 
 export function pathNode(

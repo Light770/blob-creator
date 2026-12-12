@@ -1,8 +1,8 @@
 import { adjustOklch } from '../color/oklch';
 import { clamp, fmt } from '../format';
-import { triangulateDelaunay } from '../geometry';
+import { expandToroidalSites, triangulateDelaunay } from '../geometry';
 import type { Pt } from '../geometry';
-import { circleNode, el, group, pathNode, polygonNode, rectNode } from '../scene';
+import { circleNode, el, group, layerGroup, pathNode, polygonNode, rectNode } from '../scene';
 import type { SvgNode } from '../scene';
 import type { ElementGenerator } from '../types';
 
@@ -145,6 +145,8 @@ export const cellularGenerator: ElementGenerator<CellularParams> = {
   defaultSize: { width: 800, height: 600 },
   defaultContext: 'bento',
   defaultTransparentBg: true,
+  supportsTileable: true,
+  supportsHeightMap: true,
   defaults: {
     style: 'organic',
     cells: 24,
@@ -383,60 +385,128 @@ export const cellularGenerator: ElementGenerator<CellularParams> = {
     const frame = ctx.params.frame;
 
     const cRng = rng.fork('cellular');
+    const tileable = Boolean(ctx.tileable);
     const minDim = Math.min(width, height);
     const area = width * height;
-    const spacing = Math.sqrt(area / cells);
-    const bleed = spacing * 1.4;
+    const rawSpacing = Math.sqrt(area / cells);
+    const bleed = rawSpacing * 1.4;
 
-    const cols = Math.max(3, Math.ceil((width + bleed * 2) / spacing));
-    const rows = Math.max(3, Math.ceil((height + bleed * 2) / spacing));
     const jitterRatio = style === 'honeycomb' ? irregularity * 0.32 : irregularity;
 
     let sites: Pt[] = [];
-    for (let r = 0; r <= rows; r++) {
-      for (let c = 0; c <= cols; c++) {
-        const hexOffset = style === 'honeycomb' && r % 2 === 1 ? spacing * 0.5 : 0;
-        const sx =
-          -bleed +
-          c * spacing +
-          hexOffset +
-          cRng.range(-jitterRatio, jitterRatio) * spacing;
-        const sy =
-          -bleed +
-          r * spacing +
-          cRng.range(-jitterRatio, jitterRatio) * spacing;
-        sites.push({ x: sx, y: sy });
+    let sourceIndices: number[] | null = null;
+    let spacing = rawSpacing;
+
+    if (tileable) {
+      const cols = Math.max(2, Math.round(width / rawSpacing));
+      let rows = Math.max(2, Math.round(height / rawSpacing));
+      if (style === 'honeycomb' && rows % 2 === 1) rows += 1;
+      const cellW = width / cols;
+      const cellH = height / rows;
+      spacing = (cellW + cellH) * 0.5;
+      const ghostMargin = Math.max(cellW, cellH) * 2.2;
+
+      let baseSites: Pt[] = [];
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const hexOffset = style === 'honeycomb' && r % 2 === 1 ? cellW * 0.5 : 0;
+          const sx =
+            (((c + 0.5) * cellW + hexOffset + cRng.range(-jitterRatio, jitterRatio) * cellW) %
+              width +
+              width) %
+            width;
+          const sy =
+            (((r + 0.5) * cellH + cRng.range(-jitterRatio, jitterRatio) * cellH) %
+              height +
+              height) %
+            height;
+          baseSites.push({ x: sx, y: sy });
+        }
+      }
+
+      for (let iter = 0; iter < relaxation; iter++) {
+        const expanded = expandToroidalSites(baseSites, width, height, ghostMargin);
+        const relaxPts = expanded.map((s) => s.pt);
+        const relaxCells = buildVoronoiCells(relaxPts, spacing);
+        baseSites = baseSites.map((site, idx) => {
+          const verts = relaxCells.get(idx);
+          if (!verts || verts.length < 3) return site;
+          let mx = 0;
+          let my = 0;
+          for (const v of verts) {
+            mx += v.x;
+            my += v.y;
+          }
+          return {
+            x: ((mx / verts.length) % width + width) % width,
+            y: ((my / verts.length) % height + height) % height,
+          };
+        });
+      }
+
+      const finalExpanded = expandToroidalSites(baseSites, width, height, ghostMargin);
+      sites = finalExpanded.map((s) => s.pt);
+      sourceIndices = finalExpanded.map((s) => s.canonicalIndex);
+    } else {
+      const cols = Math.max(3, Math.ceil((width + bleed * 2) / spacing));
+      const rows = Math.max(3, Math.ceil((height + bleed * 2) / spacing));
+
+      for (let r = 0; r <= rows; r++) {
+        for (let c = 0; c <= cols; c++) {
+          const hexOffset = style === 'honeycomb' && r % 2 === 1 ? spacing * 0.5 : 0;
+          const sx =
+            -bleed +
+            c * spacing +
+            hexOffset +
+            cRng.range(-jitterRatio, jitterRatio) * spacing;
+          const sy =
+            -bleed +
+            r * spacing +
+            cRng.range(-jitterRatio, jitterRatio) * spacing;
+          sites.push({ x: sx, y: sy });
+        }
+      }
+
+      // Lloyd relaxation passes for naturally balanced, sliver-free organic cells
+      for (let iter = 0; iter < relaxation; iter++) {
+        const relaxCells = buildVoronoiCells(sites, spacing);
+        sites = sites.map((site, idx) => {
+          const verts = relaxCells.get(idx);
+          if (!verts || verts.length < 3) return site;
+          // Keep boundary anchor sites fixed so the exterior hull doesn't collapse inward
+          if (site.x < 0 || site.x > width || site.y < 0 || site.y > height) return site;
+          let mx = 0;
+          let my = 0;
+          for (const v of verts) {
+            mx += v.x;
+            my += v.y;
+          }
+          return { x: mx / verts.length, y: my / verts.length };
+        });
       }
     }
 
-    // Lloyd relaxation passes for naturally balanced, sliver-free organic cells
-    for (let iter = 0; iter < relaxation; iter++) {
-      const relaxCells = buildVoronoiCells(sites, spacing);
-      sites = sites.map((site, idx) => {
-        const verts = relaxCells.get(idx);
-        if (!verts || verts.length < 3) return site;
-        // Keep boundary anchor sites fixed so the exterior hull doesn't collapse inward
-        if (site.x < 0 || site.x > width || site.y < 0 || site.y > height) return site;
-        let mx = 0;
-        let my = 0;
-        for (const v of verts) {
-          mx += v.x;
-          my += v.y;
-        }
-        return { x: mx / verts.length, y: my / verts.length };
-      });
-    }
-
+    const isHeight = ctx.outputMode === 'height';
     const siteCells = buildVoronoiCells(sites, spacing);
     const activeColors = palette.colors.slice(0, 4);
     const c0 = activeColors[0] ?? '#2f6f4e';
     const defs: SvgNode[] = [];
     const nodes: SvgNode[] = [];
-    const margin = spacing * 0.6;
+    const margin = tileable ? spacing * 1.5 : spacing * 0.6;
+
+    const heightGradId = `${idPrefix}-cell-height`;
+    if (isHeight) {
+      defs.push(
+        el('radialGradient', { id: heightGradId, cx: '50%', cy: '50%', r: '55%' }, [
+          el('stop', { offset: '0%', 'stop-color': '#ffffff' }),
+          el('stop', { offset: '100%', 'stop-color': '#1a1a1a' }),
+        ]),
+      );
+    }
 
     // Pre-build reusable per-palette-color soft directional gradients when shading === 'gradient'
     const gradIds: string[] = [];
-    if (shading === 'gradient' && style !== 'membrane') {
+    if (!isHeight && shading === 'gradient' && style !== 'membrane') {
       activeColors.forEach((col, i) => {
         const gid = `${idPrefix}-cell-g-${i}`;
         gradIds.push(gid);
@@ -475,8 +545,9 @@ export const cellularGenerator: ElementGenerator<CellularParams> = {
         y: cy + (v.y - cy) * shrink,
       }));
 
-      let colorIdx = siteIdx % activeColors.length;
-      if (colorFlow === 'radial') {
+      const canonicalIdx = sourceIndices ? (sourceIndices[siteIdx] ?? siteIdx) : siteIdx;
+      let colorIdx = canonicalIdx % activeColors.length;
+      if (!tileable && colorFlow === 'radial') {
         const distNorm = clamp(
           Math.hypot(cx - width * 0.5, cy - height * 0.5) /
             (Math.hypot(width, height) * 0.48),
@@ -484,7 +555,7 @@ export const cellularGenerator: ElementGenerator<CellularParams> = {
           0.999,
         );
         colorIdx = Math.floor(distNorm * activeColors.length);
-      } else if (colorFlow === 'linear') {
+      } else if (!tileable && colorFlow === 'linear') {
         const diagNorm = clamp((cx / width + cy / height) * 0.5, 0, 0.999);
         colorIdx = Math.floor(diagNorm * activeColors.length);
       }
@@ -492,6 +563,16 @@ export const cellularGenerator: ElementGenerator<CellularParams> = {
       const shaded = adjustOklch(baseCol, { l: cRng.range(-0.05, 0.06) });
       const fillPaint =
         shading === 'gradient' && gradIds[colorIdx] ? `url(#${gradIds[colorIdx]})` : shaded;
+
+      if (isHeight) {
+        const d = roundedPolygonPath(shrunk, roundness);
+        nodes.push(
+          pathNode(d, {
+            fill: `url(#${heightGradId})`,
+          }),
+        );
+        return;
+      }
 
       if (style === 'membrane') {
         const d = roundedPolygonPath(shrunk, roundness);
@@ -576,13 +657,17 @@ export const cellularGenerator: ElementGenerator<CellularParams> = {
     const clipId = `${idPrefix}-cell-clip`;
     let rootNode: SvgNode;
 
-    if (frame === 'circle') {
+    const baseLayer = layerGroup('base', nodes);
+    const innerLayers = isHeight
+      ? [layerGroup('backdrop', [rectNode(0, 0, width, height, { fill: '#000000' })]), baseLayer]
+      : [baseLayer];
+    if (!tileable && frame === 'circle') {
       const r = minDim * 0.42;
       defs.push(
         el('clipPath', { id: clipId }, [circleNode(width * 0.5, height * 0.5, r)]),
       );
-      rootNode = group({ 'clip-path': `url(#${clipId})` }, nodes);
-    } else if (frame === 'rounded') {
+      rootNode = group({ 'clip-path': `url(#${clipId})` }, innerLayers);
+    } else if (!tileable && frame === 'rounded') {
       const pad = minDim * 0.07;
       defs.push(
         el('clipPath', { id: clipId }, [
@@ -591,12 +676,12 @@ export const cellularGenerator: ElementGenerator<CellularParams> = {
           }),
         ]),
       );
-      rootNode = group({ 'clip-path': `url(#${clipId})` }, nodes);
+      rootNode = group({ 'clip-path': `url(#${clipId})` }, innerLayers);
     } else {
       defs.push(
         el('clipPath', { id: clipId }, [rectNode(0, 0, width, height)]),
       );
-      rootNode = group({ 'clip-path': `url(#${clipId})` }, nodes);
+      rootNode = group({ 'clip-path': `url(#${clipId})` }, innerLayers);
     }
 
     return {
@@ -608,7 +693,8 @@ export const cellularGenerator: ElementGenerator<CellularParams> = {
       meta: {
         generatorId: 'cellular',
         seed: ctx.seed,
-        disableShadow: frame === 'full',
+        disableShadow: tileable || frame === 'full',
+        ...(tileable ? { tileUnit: { width, height } } : {}),
       },
     };
   },

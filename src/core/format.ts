@@ -22,6 +22,13 @@ export function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
 }
 
+/** Converts normalized elevation `t ∈ [0, 1]` into a strict monochrome `#rrggbb` hex. */
+export function grayHex(t: number): string {
+  const v = Math.round(clamp(t, 0, 1) * 255);
+  const h = v.toString(16).padStart(2, '0');
+  return `#${h}${h}${h}`;
+}
+
 /** Deterministic, collision-free SVG <defs> ID prefix for a scene. */
 export function makeIdPrefix(generatorId: string, seed: string): string {
   return `bc-${hashHex(`${generatorId}:${seed}`)}`;

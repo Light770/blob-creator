@@ -3,7 +3,13 @@ import { clamp, fmt } from './format';
 import { applyParamVariation, getGenerator, renderElement, sanitizeParams } from './registry';
 import { group } from './scene';
 import type { SvgNode, SvgScene } from './scene';
-import type { Palette, PolishOptions, SetCohesion, VariationConfig } from './types';
+import type {
+  OutputMode,
+  Palette,
+  PolishOptions,
+  SetCohesion,
+  VariationConfig,
+} from './types';
 
 export interface SetRenderRequest {
   generatorId: string;
@@ -19,6 +25,10 @@ export interface SetRenderRequest {
   variation?: VariationConfig;
   /** Optional per-slot seed overrides so users can reroll single tiles in a set. */
   slotSeeds?: Record<number, string>;
+  /** Enable seamless toroidal/periodic tiling across every tile in the set. */
+  tileable?: boolean;
+  /** Output color or heightmap mode across every tile in the set. */
+  outputMode?: OutputMode;
 }
 
 export interface SetItem {
@@ -92,6 +102,8 @@ export function generateSet(request: SetRenderRequest): SetItem[] {
       width: request.width,
       height: request.height,
       polish: request.polish,
+      tileable: request.tileable,
+      outputMode: request.outputMode,
     });
 
     items.push({

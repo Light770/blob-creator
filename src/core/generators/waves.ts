@@ -1,8 +1,8 @@
 import { adjustOklch, makeTonalRamp } from '../color/oklch';
-import { clamp, fmt } from '../format';
+import { clamp, fmt, grayHex } from '../format';
 import { openCatmullRomPath } from '../geometry';
 import type { Pt } from '../geometry';
-import { el, group, pathNode } from '../scene';
+import { el, layerGroup, pathNode, rectNode } from '../scene';
 import type { SvgNode } from '../scene';
 import type { ElementGenerator } from '../types';
 
@@ -28,6 +28,8 @@ export const wavesGenerator: ElementGenerator<WavesParams> = {
   defaultSize: { width: 1440, height: 320 },
   defaultContext: 'divider',
   defaultTransparentBg: true,
+  supportsTileable: true,
+  supportsHeightMap: true,
   defaults: {
     layers: 4,
     peaks: 2,
@@ -160,9 +162,9 @@ export const wavesGenerator: ElementGenerator<WavesParams> = {
     const layerColors = palette.theme === 'dark' ? [...ramp].reverse() : ramp;
     const frontColor = layerColors[layerColors.length - 1];
 
-    const bleedX = 4;
+    const bleedX = ctx.tileable ? 0 : 4;
     const bleedY = 4;
-    const sampleCount = Math.max(5, peaks * 2 + 3);
+    const sampleCount = Math.max(ctx.tileable ? peaks * 4 + 1 : 5, peaks * 2 + 3);
     const defs: SvgNode[] = [];
     const nodes: SvgNode[] = [];
 
@@ -176,7 +178,7 @@ export const wavesGenerator: ElementGenerator<WavesParams> = {
       const layerAmp = Math.min(height, width * 0.65) * amplitudePct * (0.72 + (1 - progress) * 0.32);
       const phase1 = waveRng.range(0, Math.PI * 2);
       const phase2 = waveRng.range(0, Math.PI * 2);
-      const freq = peaks * Math.PI * 1.15;
+      const freq = ctx.tileable ? peaks * Math.PI * 2 : peaks * Math.PI * 1.15;
 
       const pts: Pt[] = [];
       for (let i = 0; i < sampleCount; i++) {
@@ -192,12 +194,20 @@ export const wavesGenerator: ElementGenerator<WavesParams> = {
         );
         pts.push({ x, y });
       }
+      if (ctx.tileable && pts.length > 1) {
+        pts[pts.length - 1].y = pts[0].y;
+      }
 
       const curve = openCatmullRomPath(pts, 0.95);
       const closeY = flip ? -bleedY : height + bleedY;
       const d = `${curve} L ${fmt(width + bleedX)} ${fmt(closeY)} L ${fmt(-bleedX)} ${fmt(closeY)} Z`;
       const col = layerColors[k];
       const isFront = k === layers - 1;
+
+      if (ctx.outputMode === 'height') {
+        nodes.push(pathNode(d, { fill: grayHex(0.15 + 0.85 * progress) }));
+        continue;
+      }
 
       if (style === 'outlined') {
         nodes.push(
@@ -256,13 +266,19 @@ export const wavesGenerator: ElementGenerator<WavesParams> = {
       preserveAspectRatio: stretch ? 'none' : 'xMidYMid meet',
       idPrefix,
       defs,
-      nodes: [group({ 'data-layer': 'wave-layers' }, nodes)],
+      nodes: [
+        ...(ctx.outputMode === 'height'
+          ? [layerGroup('backdrop', [rectNode(0, 0, width, height, { fill: '#000000' })])]
+          : []),
+        layerGroup('base', nodes),
+      ],
       meta: {
         generatorId: 'waves',
         seed: ctx.seed,
         disableShadow: true,
         edgeColor: frontColor,
         flippedEdge: flip,
+        tileUnit: ctx.tileable ? { width, height, horizontalOnly: true } : undefined,
       },
     };
   },

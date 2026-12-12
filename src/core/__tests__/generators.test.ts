@@ -11,8 +11,8 @@ function extractDefIds(svg: string): string[] {
   return Array.from(matches, (m) => m[1]);
 }
 
-describe('Procedural Generators (All 21 Generators across 9 Categories)', () => {
-  it('registers all 21 generators with >= 5 presets and >= 6 controls each', () => {
+describe('Procedural Generators (All 26 Generators across 9 Categories)', () => {
+  it('registers all 26 generators with >= 5 presets and >= 6 controls each', () => {
     expect(GENERATORS.map((g) => g.id)).toEqual([
       'blob',
       'waves',
@@ -35,6 +35,11 @@ describe('Procedural Generators (All 21 Generators across 9 Categories)', () => 
       'memphis',
       'mask',
       'pattern',
+      'terrazzo',
+      'guilloche',
+      'weave',
+      'frame',
+      'woodcut',
     ]);
     const categories = new Set(GENERATORS.map((g) => g.category));
     expect(categories.size).toBe(9);
@@ -206,4 +211,136 @@ describe('Procedural Generators (All 21 Generators across 9 Categories)', () => 
       });
     });
   }
+
+  it('emits semantic data-layer groups across all 26 generators and keeps woodcut under 45KB', () => {
+    const pal = getPaletteById('atelier-linen');
+    for (const gen of GENERATORS) {
+      const svg = exportSvg(
+        renderElement({
+          generatorId: gen.id,
+          seed: 'layer-audit-01',
+          palette: pal,
+        }),
+        { minify: true },
+      );
+      expect(svg).toMatch(/data-layer="(backdrop|base|accent|stroke|detail)"/);
+      if (gen.id === 'woodcut') {
+        expect(svg.length).toBeLessThan(45000);
+      }
+    }
+  });
+
+  it('supports upgraded modes in blob, mask, leaf, and pattern', () => {
+    const pal = getPaletteById('risograph-amber');
+
+    const metaball = renderElement({
+      generatorId: 'blob',
+      seed: 'mb-01',
+      palette: pal,
+      params: { shapeMode: 'metaball', metaballCount: 3, metaballBridge: 0.5 },
+    });
+    expect(metaball.meta.clipPathD).toBeTruthy();
+    expect(exportSvg(metaball, { minify: true })).not.toMatch(/NaN|Infinity/);
+
+    for (const shape of ['ticket', 'postage', 'ripped-paper', 'arch-window']) {
+      const m = renderElement({
+        generatorId: 'mask',
+        seed: `mask-${shape}`,
+        palette: pal,
+        params: { shape },
+      });
+      expect(m.meta.clipPathD).toBeTruthy();
+      expect(exportSvg(m, { minify: true })).not.toMatch(/NaN|Infinity/);
+    }
+
+    for (const style of ['wreath', 'rosette', 'border']) {
+      const l = renderElement({
+        generatorId: 'leaf',
+        seed: `leaf-${style}`,
+        palette: pal,
+        params: { style },
+      });
+      expect(exportSvg(l, { minify: true })).not.toMatch(/NaN|Infinity/);
+    }
+
+    for (const offset of ['half-brick', 'half-drop']) {
+      const p = renderElement({
+        generatorId: 'pattern',
+        seed: `pat-${offset}`,
+        palette: pal,
+        params: { offset },
+      });
+      expect(p.meta.tileUnit).toBeDefined();
+      expect(exportSvg(p, { minify: true })).not.toMatch(/NaN|Infinity/);
+    }
+  });
+
+  it('renders all 8 woodcut styles deterministically and keeps every style under 45KB', () => {
+    const pal = getPaletteById('cedar-timber');
+    const woodStyles = [
+      'woodgrain',
+      'tree-rings',
+      'planks',
+      'bark',
+      'flow-hatch',
+      'contour-cut',
+      'cross-etch',
+      'radial-sunburst',
+    ] as const;
+
+    for (const style of woodStyles) {
+      const a = renderElement({
+        generatorId: 'woodcut',
+        seed: `wood-${style}`,
+        palette: pal,
+        params: { style },
+      });
+      const b = renderElement({
+        generatorId: 'woodcut',
+        seed: `wood-${style}`,
+        palette: pal,
+        params: { style },
+      });
+      const svgA = exportSvg(a, { minify: true });
+      expect(svgA).toBe(exportSvg(b, { minify: true }));
+      expect(svgA).toMatch(/data-layer="(backdrop|base|accent|stroke|detail)"/);
+      expect(svgA).not.toMatch(/NaN|Infinity/);
+      expect(svgA.length).toBeLessThan(45000);
+    }
+  });
+
+  it('renders all 9 guilloche watch-dial and engraving styles deterministically under 45KB', () => {
+    const pal = getPaletteById('champagne-dial');
+    const styles = [
+      'grain-dorge',
+      'clou-de-paris',
+      'flinque',
+      'panier',
+      'damiers',
+      'vagues',
+      'rosette',
+      'ribbon',
+      'border',
+    ] as const;
+
+    for (const style of styles) {
+      const a = renderElement({
+        generatorId: 'guilloche',
+        seed: `watch-${style}`,
+        palette: pal,
+        params: { style },
+      });
+      const b = renderElement({
+        generatorId: 'guilloche',
+        seed: `watch-${style}`,
+        palette: pal,
+        params: { style },
+      });
+      const svgA = exportSvg(a, { minify: true });
+      expect(svgA).toBe(exportSvg(b, { minify: true }));
+      expect(svgA).toMatch(/data-layer="(backdrop|base|accent|stroke|detail)"/);
+      expect(svgA).not.toMatch(/NaN|Infinity/);
+      expect(svgA.length).toBeLessThan(45000);
+    }
+  });
 });

@@ -1,8 +1,8 @@
 import { adjustOklch, hexToOklch, oklchToHex } from '../color/oklch';
-import { clamp, lerp } from '../format';
-import { triangulateDelaunay } from '../geometry';
+import { clamp, grayHex, lerp } from '../format';
+import { expandToroidalSites, triangulateDelaunay } from '../geometry';
 import type { Pt } from '../geometry';
-import { group, polygonNode } from '../scene';
+import { el, group, layerGroup, polygonNode, rectNode } from '../scene';
 import type { SvgNode } from '../scene';
 import type { ElementGenerator } from '../types';
 
@@ -39,6 +39,8 @@ export const lowPolyGenerator: ElementGenerator<LowPolyParams> = {
   defaultSize: { width: 1200, height: 800 },
   defaultContext: 'hero',
   defaultTransparentBg: false,
+  supportsTileable: true,
+  supportsHeightMap: true,
   defaults: {
     cols: 6,
     jitter: 0.34,
@@ -149,10 +151,11 @@ export const lowPolyGenerator: ElementGenerator<LowPolyParams> = {
 
     const meshRng = rng.fork('mesh');
     const shadeRng = rng.fork('shade');
+    const tileable = Boolean(ctx.tileable);
 
     const bleed = 4;
-    const spanW = width + bleed * 2;
-    const spanH = height + bleed * 2;
+    const spanW = tileable ? width : width + bleed * 2;
+    const spanH = tileable ? height : height + bleed * 2;
     const minDim = Math.min(width, height);
     const targetCell = minDim / density;
     const cols = Math.max(3, Math.min(28, Math.round(spanW / targetCell)));
@@ -160,17 +163,37 @@ export const lowPolyGenerator: ElementGenerator<LowPolyParams> = {
     const cellW = spanW / cols;
     const cellH = spanH / rows;
 
-    const pts: Pt[] = [];
-    for (let r = 0; r <= rows; r++) {
-      for (let c = 0; c <= cols; c++) {
-        const isEdgeX = c === 0 || c === cols;
-        const isEdgeY = r === 0 || r === rows;
-        const jx = isEdgeX ? 0 : meshRng.range(-jitter, jitter) * cellW;
-        const jy = isEdgeY ? 0 : meshRng.range(-jitter, jitter) * cellH;
-        pts.push({
-          x: -bleed + c * cellW + jx,
-          y: -bleed + r * cellH + jy,
-        });
+    let pts: Pt[];
+    let sourceIndices: number[] | null = null;
+
+    if (tileable) {
+      const basePts: Pt[] = [];
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const jx = meshRng.range(-jitter, jitter) * cellW;
+          const jy = meshRng.range(-jitter, jitter) * cellH;
+          const x = (((c + 0.5) * cellW + jx) % width + width) % width;
+          const y = (((r + 0.5) * cellH + jy) % height + height) % height;
+          basePts.push({ x, y });
+        }
+      }
+      const margin = Math.max(cellW, cellH) * 2.2;
+      const expanded = expandToroidalSites(basePts, width, height, margin);
+      pts = expanded.map((s) => s.pt);
+      sourceIndices = expanded.map((s) => s.canonicalIndex);
+    } else {
+      pts = [];
+      for (let r = 0; r <= rows; r++) {
+        for (let c = 0; c <= cols; c++) {
+          const isEdgeX = c === 0 || c === cols;
+          const isEdgeY = r === 0 || r === rows;
+          const jx = isEdgeX ? 0 : meshRng.range(-jitter, jitter) * cellW;
+          const jy = isEdgeY ? 0 : meshRng.range(-jitter, jitter) * cellH;
+          pts.push({
+            x: -bleed + c * cellW + jx,
+            y: -bleed + r * cellH + jy,
+          });
+        }
       }
     }
 
@@ -188,17 +211,59 @@ export const lowPolyGenerator: ElementGenerator<LowPolyParams> = {
       const a = pts[ia];
       const b = pts[ib];
       const c = pts[ic];
-      const cx = (a.x + b.x + c.x) / 3 / width;
-      const cy = (a.y + b.y + c.y) / 3 / height;
+      if (tileable) {
+        const minX = Math.min(a.x, b.x, c.x);
+        const maxX = Math.max(a.x, b.x, c.x);
+        const minY = Math.min(a.y, b.y, c.y);
+        const maxY = Math.max(a.y, b.y, c.y);
+        if (maxX < 0 || minX > width || maxY < 0 || minY > height) continue;
+      }
 
-      // Project normalized centroid onto gradient axis in [0, 1]
-      const proj = (cx - 0.5) * dx + (cy - 0.5) * dy + 0.5;
-      const t = clamp(proj, 0, 1);
+      const rawCx = (a.x + b.x + c.x) / 3;
+      const rawCy = (a.y + b.y + c.y) / 3;
+
+      let t: number;
+      let contrastDelta: number;
+      if (tileable && sourceIndices) {
+        const wx = (((rawCx % width) + width) % width) / width;
+        const wy = (((rawCy % height) + height) % height) / height;
+        t = clamp(
+          0.5 +
+            0.25 * Math.cos(2 * Math.PI * wx + rad) +
+            0.25 * Math.sin(2 * Math.PI * wy + rad),
+          0,
+          1,
+        );
+        const ids = [sourceIndices[ia], sourceIndices[ib], sourceIndices[ic]].sort(
+          (u, v) => u - v,
+        );
+        const hash = (((ids[0] * 73856093) ^ (ids[1] * 19349663) ^ (ids[2] * 83492791)) >>> 0) / 0xffffffff;
+        contrastDelta = (hash * 2 - 1) * facetContrast;
+      } else {
+        const cx = rawCx / width;
+        const cy = rawCy / height;
+        // Project normalized centroid onto gradient axis in [0, 1]
+        const proj = (cx - 0.5) * dx + (cy - 0.5) * dy + 0.5;
+        t = clamp(proj, 0, 1);
+        contrastDelta = shadeRng.range(-facetContrast, facetContrast);
+      }
+
+      if (ctx.outputMode === 'height') {
+        const elev = grayHex(clamp(t + contrastDelta * 2, 0.08, 1));
+        nodes.push(
+          polygonNode([a, b, c], {
+            fill: elev,
+            stroke: elev,
+            'stroke-width': '0.8',
+            'stroke-linejoin': 'round',
+          }),
+        );
+        continue;
+      }
+
       const base =
         t < 0.5 ? mixOklch(c0, c1, t * 2) : mixOklch(c1, c2, (t - 0.5) * 2);
-      const shaded = adjustOklch(base, {
-        l: shadeRng.range(-facetContrast, facetContrast),
-      });
+      const shaded = adjustOklch(base, { l: contrastDelta });
 
       if (wireframe) {
         nodes.push(
@@ -224,16 +289,31 @@ export const lowPolyGenerator: ElementGenerator<LowPolyParams> = {
       }
     }
 
+    const defs: SvgNode[] = [];
+    const layers: SvgNode[] = [
+      ...(ctx.outputMode === 'height'
+        ? [layerGroup('backdrop', [rectNode(0, 0, width, height, { fill: '#000000' })])]
+        : []),
+      layerGroup('base', nodes),
+    ];
+    let rootNode: SvgNode = layers.length === 1 ? layers[0] : group(undefined, layers);
+    if (tileable) {
+      const clipId = `${idPrefix}-tile-clip`;
+      defs.push(el('clipPath', { id: clipId }, [rectNode(0, 0, width, height)]));
+      rootNode = group({ 'clip-path': `url(#${clipId})` }, layers);
+    }
+
     return {
       width,
       height,
       idPrefix,
-      defs: [],
-      nodes: [group({ 'data-layer': 'lowpoly-mesh' }, nodes)],
+      defs,
+      nodes: [rootNode],
       meta: {
         generatorId: 'lowpoly',
         seed: ctx.seed,
         disableShadow: true,
+        ...(tileable ? { tileUnit: { width, height } } : {}),
       },
     };
   },

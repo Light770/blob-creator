@@ -1,4 +1,6 @@
 import { getPaletteById } from './color/palettes';
+import { composeTilePattern } from './composePattern';
+import type { TilePatternOptions } from './composePattern';
 import { exportCssClipPath } from './exporters/clipPath';
 import type { ClipPathExportResult } from './exporters/clipPath';
 import { svgToCssDataUri } from './exporters/css';
@@ -10,6 +12,7 @@ import { generateSet } from './sets';
 import type { SetItem } from './sets';
 import type {
   BleedConfig,
+  OutputMode,
   Palette,
   PolishOptions,
   SetCohesion,
@@ -38,7 +41,12 @@ export type GeneratorId =
   | 'opart'
   | 'memphis'
   | 'mask'
-  | 'pattern';
+  | 'pattern'
+  | 'terrazzo'
+  | 'guilloche'
+  | 'weave'
+  | 'frame'
+  | 'woodcut';
 
 export interface CreateElementOptions {
   /** Procedural generator ID (e.g. 'blob', 'bauhaus', 'waves', 'topo'). */
@@ -61,6 +69,10 @@ export interface CreateElementOptions {
   fit?: SvgFitMode;
   /** Deterministic parameter variation (`0..1` or `{ amount, varySelects, varyToggles }`). */
   variation?: VariationConfig;
+  /** Enable seamless toroidal/periodic tiling (when supported by generator). */
+  tileable?: boolean;
+  /** Output mode ('color' default, or 'height' monochrome elevation map when supported). */
+  outputMode?: OutputMode;
 }
 
 export interface CreateSetOptions extends CreateElementOptions {
@@ -96,6 +108,8 @@ export function createScene(options: CreateElementOptions): SvgScene {
     bleed: options.bleed,
     fit: options.fit,
     variation: options.variation,
+    tileable: options.tileable,
+    outputMode: options.outputMode,
   });
 }
 
@@ -110,9 +124,20 @@ export function createSvg(
 
 /** Generates a CSS `url("data:image/svg+xml,...")` background value. */
 export function createDataUri(options: CreateElementOptions): string {
-  const isPattern = options.type === 'pattern';
-  const svg = createSvg(options, { minify: true, includeDimensions: isPattern });
+  const scene = createScene(options);
+  const isTileable =
+    scene.meta.generatorId === 'pattern' || Boolean(scene.meta.tileUnit);
+  const svg = exportSvg(scene, { minify: true, includeDimensions: isTileable });
   return svgToCssDataUri(svg);
+}
+
+/** Composes any motif options or SvgScene into a seamless wallpaper pattern. */
+export function createPatternFromMotif(
+  motif: SvgScene | CreateElementOptions,
+  options?: TilePatternOptions,
+): SvgScene {
+  const motifScene = 'nodes' in motif ? motif : createScene(motif);
+  return composeTilePattern(motifScene, options);
 }
 
 /** Generates responsive CSS `clip-path` and `<clipPath>` markup for standalone shapes. */
@@ -137,6 +162,8 @@ export function createSet(options: CreateSetOptions): GeneratedSetItem[] {
     polish: options.polish,
     variation: options.variation,
     slotSeeds: options.slotSeeds,
+    tileable: options.tileable,
+    outputMode: options.outputMode,
   });
 
   return items.map((item) => ({

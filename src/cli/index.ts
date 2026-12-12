@@ -10,7 +10,7 @@ import {
   createSet,
   createSvg,
 } from '../core/index';
-import type { MotionPreset, SetCohesion } from '../core/index';
+import type { MotionPreset, OutputMode, SetCohesion } from '../core/index';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -116,11 +116,13 @@ COMMANDS
     --shadow            Enable soft drop shadow
     --motion <preset>   none | float | breathe | spin | drift
     --param <k=v>       Generator parameter override (repeatable)
+    --tileable          Enable seamless toroidal tiling (where supported)
+    --output-mode <m>   color | height (monochrome elevation map)
     --set <1..20>       Generate a cohesive set of N shapes
     --cohesion <mode>   tight | balanced | playful (default: balanced)
     --out <path>        Output file path (or directory when --set > 1)
 
-  list                  List all 15 generator IDs and 14 curated palette IDs
+  list                  List all ${GENERATORS.length} generator IDs and ${CURATED_PALETTES.length} curated palette IDs
 
 EXAMPLES
   npx blob-creator
@@ -227,6 +229,8 @@ function runGenerate(args: string[]): void {
       shadow: { type: 'boolean' },
       motion: { type: 'string' },
       param: { type: 'string', multiple: true },
+      tileable: { type: 'boolean' },
+      'output-mode': { type: 'string' },
       set: { type: 'string' },
       cohesion: { type: 'string' },
       out: { type: 'string', short: 'o' },
@@ -266,6 +270,9 @@ function runGenerate(args: string[]): void {
   const height = values.height ? Number(values.height) : undefined;
   const seed = values.seed ?? 'blob-01';
   const palette = values.palette;
+  const tileable = Boolean(values.tileable);
+  const outputMode: OutputMode | undefined =
+    values['output-mode'] === 'height' ? 'height' : undefined;
   const setCount = values.set ? Math.max(1, Math.min(20, Number(values.set))) : 1;
 
   if (setCount > 1) {
@@ -277,6 +284,8 @@ function runGenerate(args: string[]): void {
       width,
       height,
       polish,
+      tileable,
+      outputMode,
       count: setCount,
       cohesion: (values.cohesion as SetCohesion | undefined) ?? 'balanced',
     });
@@ -303,6 +312,8 @@ function runGenerate(args: string[]): void {
     width,
     height,
     polish,
+    tileable,
+    outputMode,
   });
 
   if (values.out) {

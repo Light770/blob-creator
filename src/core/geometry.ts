@@ -275,6 +275,148 @@ export function fbm2D(
   return Math.max(0, Math.min(1, (sum / norm) * 0.5 + 0.5));
 }
 
+/**
+ * Toroidal / periodic 2D gradient noise in [-1, 1] wrapping cleanly across
+ * `[0, periodX) × [0, periodY)` so `f(0, y) === f(periodX, y)` and `f(x, 0) === f(x, periodY)`.
+ */
+export function createPeriodicNoise2D(
+  rng: Rng,
+  periodX: number,
+  periodY: number,
+): (x: number, y: number) => number {
+  const pX = Math.max(1, Math.round(periodX));
+  const pY = Math.max(1, Math.round(periodY));
+  const base = Array.from({ length: 256 }, (_, i) => i);
+  const shuffled = rng.shuffle(base);
+  const perm = new Uint8Array(512);
+  for (let i = 0; i < 512; i++) perm[i] = shuffled[i & 255];
+
+  const grads: readonly [number, number][] = [
+    [1, 1],
+    [-1, 1],
+    [1, -1],
+    [-1, -1],
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+  ];
+
+  const fade = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
+  const lerp = (a: number, b: number, t: number) => a + t * (b - a);
+  const mod = (n: number, m: number) => ((n % m) + m) % m;
+  const dot = (hash: number, x: number, y: number) => {
+    const g = grads[hash & 7];
+    return g[0] * x + g[1] * y;
+  };
+
+  return (x: number, y: number): number => {
+    const xi = Math.floor(x);
+    const yi = Math.floor(y);
+    const xf = x - xi;
+    const yf = y - yi;
+
+    const x0 = mod(xi, pX) & 255;
+    const x1 = mod(xi + 1, pX) & 255;
+    const y0 = mod(yi, pY) & 255;
+    const y1 = mod(yi + 1, pY) & 255;
+
+    const u = fade(xf);
+    const v = fade(yf);
+
+    const aa = perm[perm[x0] + y0];
+    const ab = perm[perm[x0] + y1];
+    const ba = perm[perm[x1] + y0];
+    const bb = perm[perm[x1] + y1];
+
+    const x1v = lerp(dot(aa, xf, yf), dot(ba, xf - 1, yf), u);
+    const x2v = lerp(dot(ab, xf, yf - 1), dot(bb, xf - 1, yf - 1), u);
+    return lerp(x1v, x2v, v);
+  };
+}
+
+/**
+ * Exact periodic Fractional Brownian Motion over normalized `[0, 1] × [0, 1]`
+ * coordinates using integer `2×` lacunarity so every octave wraps seamlessly.
+ */
+export function periodicFbm2D(
+  rng: Rng,
+  periodX: number,
+  periodY: number,
+  octaves = 2,
+): (u: number, v: number) => number {
+  const pX = Math.max(1, Math.round(periodX));
+  const pY = Math.max(1, Math.round(periodY));
+  const count = Math.max(1, Math.min(4, Math.round(octaves)));
+  const layers = Array.from({ length: count }, (_, i) => {
+    const mult = 1 << i;
+    return createPeriodicNoise2D(rng.fork(`oct-${i}`), pX * mult, pY * mult);
+  });
+
+  return (u: number, v: number): number => {
+    let sum = 0;
+    let amp = 1;
+    let norm = 0;
+    for (let i = 0; i < count; i++) {
+      const mult = 1 << i;
+      sum += layers[i](u * pX * mult, v * pY * mult) * amp;
+      norm += amp;
+      amp *= 0.5;
+    }
+    return Math.max(0, Math.min(1, (sum / norm) * 0.5 + 0.5));
+  };
+}
+
+export interface ToroidalSite {
+  pt: Pt;
+  canonicalIndex: number;
+  dx: number;
+  dy: number;
+}
+
+/**
+ * Expands canonical `[0, width) × [0, height)` sites with border-ring ghost
+ * copies within `margin` of edges/corners (~1.5×–2× sites instead of 9×),
+ * keeping Bowyer-Watson Delaunay/Voronoi triangulation fast and seamless.
+ */
+export function expandToroidalSites(
+  sites: readonly Pt[],
+  width: number,
+  height: number,
+  margin: number,
+): ToroidalSite[] {
+  const out: ToroidalSite[] = [];
+  for (let i = 0; i < sites.length; i++) {
+    out.push({ pt: sites[i], canonicalIndex: i, dx: 0, dy: 0 });
+  }
+
+  for (let i = 0; i < sites.length; i++) {
+    const s = sites[i];
+    const nearL = s.x < margin;
+    const nearR = s.x > width - margin;
+    const nearT = s.y < margin;
+    const nearB = s.y > height - margin;
+    if (!nearL && !nearR && !nearT && !nearB) continue;
+
+    for (let sx = -1; sx <= 1; sx++) {
+      for (let sy = -1; sy <= 1; sy++) {
+        if (sx === 0 && sy === 0) continue;
+        const gx = s.x + sx * width;
+        const gy = s.y + sy * height;
+        if (gx >= -margin && gx <= width + margin && gy >= -margin && gy <= height + margin) {
+          out.push({
+            pt: { x: gx, y: gy },
+            canonicalIndex: i,
+            dx: sx * width,
+            dy: sy * height,
+          });
+        }
+      }
+    }
+  }
+  return out;
+}
+
 export interface ContourPolyline {
   points: Pt[];
   closed: boolean;

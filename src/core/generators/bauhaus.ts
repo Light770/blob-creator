@@ -1,7 +1,7 @@
 import { adjustOklch } from '../color/oklch';
 import { clamp, fmt } from '../format';
 import type { Rng } from '../prng';
-import { circleNode, el, group, pathNode, rectNode } from '../scene';
+import { circleNode, el, group, layerGroup, pathNode, rectNode } from '../scene';
 import type { SvgNode } from '../scene';
 import type { ElementGenerator } from '../types';
 
@@ -181,6 +181,7 @@ function renderTruchetGrid(
   pinstripe: boolean,
   trailingEnds: boolean,
   tailRatio: number,
+  tileable: boolean,
   activeColors: readonly string[],
   rng: Rng,
 ): { defs: SvgNode[]; nodes: SvgNode[] } {
@@ -218,7 +219,11 @@ function renderTruchetGrid(
     let entry = startEntry;
     let closed = false;
 
-    while (r >= 0 && r < rows && c >= 0 && c < cols) {
+    while (tileable || (r >= 0 && r < rows && c >= 0 && c < cols)) {
+      if (tileable) {
+        r = ((r % rows) + rows) % rows;
+        c = ((c % cols) + cols) % cols;
+      }
       const kind = kinds[r][c];
       const exit = truchetExitPort(kind, entry);
       const key = edgeKey(r, c, entry, exit);
@@ -250,24 +255,26 @@ function renderTruchetGrid(
   const ribbons: { segments: TruchetSegment[]; closed: boolean }[] = [];
 
   // 1. Trace all open edge-to-edge ribbons starting from outer perimeter ports
-  for (let c = 0; c < cols; c++) {
-    const topExit = truchetExitPort(kinds[0][c], 0);
-    if (!visited.has(edgeKey(0, c, 0, topExit))) {
-      ribbons.push(traceFrom(0, c, 0));
+  if (!tileable) {
+    for (let c = 0; c < cols; c++) {
+      const topExit = truchetExitPort(kinds[0][c], 0);
+      if (!visited.has(edgeKey(0, c, 0, topExit))) {
+        ribbons.push(traceFrom(0, c, 0));
+      }
+      const botExit = truchetExitPort(kinds[rows - 1][c], 2);
+      if (!visited.has(edgeKey(rows - 1, c, 2, botExit))) {
+        ribbons.push(traceFrom(rows - 1, c, 2));
+      }
     }
-    const botExit = truchetExitPort(kinds[rows - 1][c], 2);
-    if (!visited.has(edgeKey(rows - 1, c, 2, botExit))) {
-      ribbons.push(traceFrom(rows - 1, c, 2));
-    }
-  }
-  for (let r = 0; r < rows; r++) {
-    const leftExit = truchetExitPort(kinds[r][0], 3);
-    if (!visited.has(edgeKey(r, 0, 3, leftExit))) {
-      ribbons.push(traceFrom(r, 0, 3));
-    }
-    const rightExit = truchetExitPort(kinds[r][cols - 1], 1);
-    if (!visited.has(edgeKey(r, cols - 1, 1, rightExit))) {
-      ribbons.push(traceFrom(r, cols - 1, 1));
+    for (let r = 0; r < rows; r++) {
+      const leftExit = truchetExitPort(kinds[r][0], 3);
+      if (!visited.has(edgeKey(r, 0, 3, leftExit))) {
+        ribbons.push(traceFrom(r, 0, 3));
+      }
+      const rightExit = truchetExitPort(kinds[r][cols - 1], 1);
+      if (!visited.has(edgeKey(r, cols - 1, 1, rightExit))) {
+        ribbons.push(traceFrom(r, cols - 1, 1));
+      }
     }
   }
 
@@ -329,7 +336,20 @@ function renderTruchetGrid(
       cmds.push(`M ${fmt(startPt.x)} ${fmt(startPt.y)}`);
     }
 
-    for (const seg of ribbon.segments) {
+    let hasWrap = false;
+    for (let si = 0; si < ribbon.segments.length; si++) {
+      const seg = ribbon.segments[si];
+      if (si > 0) {
+        const prev = ribbon.segments[si - 1];
+        if (
+          prev.row + PORT_DR[prev.exit] !== seg.row ||
+          prev.col + PORT_DC[prev.exit] !== seg.col
+        ) {
+          hasWrap = true;
+          const jumpPt = portCoords(originX, originY, cellSize, seg.row, seg.col, seg.entry);
+          cmds.push(`M ${fmt(jumpPt.x)} ${fmt(jumpPt.y)}`);
+        }
+      }
       cmds.push(
         truchetSegmentCmd(
           originX,
@@ -343,9 +363,9 @@ function renderTruchetGrid(
       );
     }
 
-    if (ribbon.closed) {
+    if (ribbon.closed && !hasWrap) {
       cmds.push('Z');
-    } else if (trailingEnds) {
+    } else if (trailingEnds && !tileable) {
       const endPt = portCoords(originX, originY, cellSize, last.row, last.col, last.exit);
       const trail = outwardOffset(last.exit, tailLen);
       cmds.push(`L ${fmt(endPt.x + trail.dx)} ${fmt(endPt.y + trail.dy)}`);
@@ -450,7 +470,10 @@ function renderTruchetGrid(
 
   return {
     defs: truchetDefs,
-    nodes: overpassNodes.length > 0 ? [baseLayer, group(undefined, overpassNodes)] : [baseLayer],
+    nodes:
+      overpassNodes.length > 0
+        ? [layerGroup('base', [baseLayer]), layerGroup('accent', overpassNodes)]
+        : [layerGroup('base', [baseLayer])],
   };
 }
 
@@ -563,6 +586,7 @@ export const bauhausGenerator: ElementGenerator<BauhausParams> = {
   defaultSize: { width: 600, height: 600 },
   defaultContext: 'bento',
   defaultTransparentBg: true,
+  supportsTileable: true,
   defaults: {
     style: 'classic',
     gridSize: 4,
@@ -751,7 +775,8 @@ export const bauhausGenerator: ElementGenerator<BauhausParams> = {
     const style = ctx.params.style;
     const ribbonWidth = clamp(ctx.params.ribbonWidth, 0.1, 0.38);
     const pinstripe = Boolean(ctx.params.pinstripe);
-    const trailingEnds = style === 'truchet' && Boolean(ctx.params.trailingEnds);
+    const tileable = Boolean(ctx.tileable);
+    const trailingEnds = style === 'truchet' && Boolean(ctx.params.trailingEnds) && !tileable;
     const tailLength = clamp(ctx.params.tailLength, 0.15, 0.75);
     const gap = style === 'truchet' ? 0 : clamp(ctx.params.gap, 0, 16);
     const cornerRadius = clamp(ctx.params.cornerRadius, 0, 40);
@@ -764,8 +789,9 @@ export const bauhausGenerator: ElementGenerator<BauhausParams> = {
       width >= height
         ? Math.max(gridSize, Math.round((gridSize * width) / height))
         : gridSize;
-    const rows =
-      height > width
+    const rows = tileable
+      ? Math.max(2, Math.round((cols * height) / width))
+      : height > width
         ? Math.max(gridSize, Math.round((gridSize * height) / width))
         : gridSize;
 
@@ -776,14 +802,18 @@ export const bauhausGenerator: ElementGenerator<BauhausParams> = {
 
     // Reserve extra space for outward trailing tails so they never clip at viewBox edges
     const extraUnits = trailingEnds ? tailLength * 2 + ribbonWidth : 0;
-    const cellSize = Math.min(
-      usableW / (cols + extraUnits),
-      usableH / (rows + extraUnits),
-    );
+    const cellSize = tileable
+      ? width / cols
+      : Math.min(
+          usableW / (cols + extraUnits),
+          usableH / (rows + extraUnits),
+        );
     const spanW = cellSize * cols;
     const spanH = cellSize * rows;
-    const originX = (width - spanW) * 0.5;
-    const originY = (height - spanH) * 0.5;
+    const originX = tileable ? 0 : (width - spanW) * 0.5;
+    const originY = tileable ? 0 : (height - spanH) * 0.5;
+    const sceneW = tileable ? spanW : width;
+    const sceneH = tileable ? spanH : height;
     const gapScaled = gap * (minDim / 600);
 
     const activeColors = palette.colors.slice(0, 4);
@@ -796,7 +826,7 @@ export const bauhausGenerator: ElementGenerator<BauhausParams> = {
       defs.push(
         el('clipPath', { id: frameClipId }, [
           rectNode(originX, originY, spanW, spanH, {
-            rx: fmt(cornerRadius * (minDim / 600)),
+            rx: tileable ? 0 : fmt(cornerRadius * (minDim / 600)),
           }),
         ]),
       );
@@ -809,8 +839,8 @@ export const bauhausGenerator: ElementGenerator<BauhausParams> = {
         originX,
         originY,
         cellSize,
-        width,
-        height,
+        sceneW,
+        sceneH,
         idPrefix,
         subdivide,
         density,
@@ -818,12 +848,13 @@ export const bauhausGenerator: ElementGenerator<BauhausParams> = {
         pinstripe,
         trailingEnds,
         tailLength,
+        tileable,
         activeColors,
         tileRng,
       );
       return {
-        width,
-        height,
+        width: sceneW,
+        height: sceneH,
         idPrefix,
         defs: [...defs, ...truchet.defs],
         nodes: [
@@ -835,6 +866,7 @@ export const bauhausGenerator: ElementGenerator<BauhausParams> = {
         meta: {
           generatorId: 'bauhaus',
           seed: ctx.seed,
+          ...(tileable ? { tileUnit: { width: sceneW, height: sceneH } } : {}),
         },
       };
     }
@@ -899,14 +931,15 @@ export const bauhausGenerator: ElementGenerator<BauhausParams> = {
     }
 
     return {
-      width,
-      height,
+      width: sceneW,
+      height: sceneH,
       idPrefix,
       defs,
-      nodes: [group({ 'clip-path': `url(#${frameClipId})` }, cellNodes)],
+      nodes: [group({ 'clip-path': `url(#${frameClipId})` }, [layerGroup('base', cellNodes)])],
       meta: {
         generatorId: 'bauhaus',
         seed: ctx.seed,
+        ...(tileable ? { tileUnit: { width: sceneW, height: sceneH } } : {}),
       },
     };
   },

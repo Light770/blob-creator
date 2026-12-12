@@ -1,6 +1,6 @@
 import { adjustOklch } from '../color/oklch';
 import { clamp, fmt } from '../format';
-import { circleNode, el, group, pathNode, polygonNode, rectNode } from '../scene';
+import { circleNode, el, group, layerGroup, pathNode, polygonNode, rectNode } from '../scene';
 import type { SvgNode } from '../scene';
 import type { ElementGenerator } from '../types';
 
@@ -44,6 +44,7 @@ export const memphisGenerator: ElementGenerator<MemphisParams> = {
   defaultSize: { width: 960, height: 640 },
   defaultContext: 'hero',
   defaultTransparentBg: true,
+  supportsTileable: true,
   defaults: {
     layout: 'scatter',
     shapeMix: 'all',
@@ -312,9 +313,10 @@ export const memphisGenerator: ElementGenerator<MemphisParams> = {
     const rotSpread = clamp(ctx.params.rotationSpread, 0, 1);
 
     const mRng = rng.fork('memphis');
+    const tileable = Boolean(ctx.tileable);
     const minDim = Math.min(width, height);
     const baseSize = minDim * 0.048 * elScale;
-    const pad = baseSize * 1.4;
+    const pad = tileable ? 0 : baseSize * 1.4;
     const minGap = baseSize * 1.55 * spacing;
 
     interface Placed {
@@ -325,6 +327,15 @@ export const memphisGenerator: ElementGenerator<MemphisParams> = {
 
     const placed: Placed[] = [];
 
+    const torusDist = (ax: number, ay: number, bx: number, by: number): number => {
+      if (!tileable) return Math.hypot(ax - bx, ay - by);
+      let dx = Math.abs(ax - bx);
+      let dy = Math.abs(ay - by);
+      if (dx > width * 0.5) dx = width - dx;
+      if (dy > height * 0.5) dy = height - dy;
+      return Math.hypot(dx, dy);
+    };
+
     if (layout === 'grid') {
       const aspect = width / height;
       const rows = Math.max(2, Math.round(Math.sqrt(count / aspect)));
@@ -334,8 +345,10 @@ export const memphisGenerator: ElementGenerator<MemphisParams> = {
       for (let rIdx = 0; rIdx < rows; rIdx++) {
         for (let cIdx = 0; cIdx < cols; cIdx++) {
           if (placed.length >= count) break;
-          const x = pad + (cIdx + 0.5) * cellW + mRng.range(-cellW * 0.24, cellW * 0.24);
-          const y = pad + (rIdx + 0.5) * cellH + mRng.range(-cellH * 0.24, cellH * 0.24);
+          const rawX = pad + (cIdx + 0.5) * cellW + mRng.range(-cellW * 0.24, cellW * 0.24);
+          const rawY = pad + (rIdx + 0.5) * cellH + mRng.range(-cellH * 0.24, cellH * 0.24);
+          const x = tileable ? ((rawX % width) + width) % width : rawX;
+          const y = tileable ? ((rawY % height) + height) % height : rawY;
           const r = baseSize * mRng.range(1 - sizeVariance, 1 + sizeVariance);
           placed.push({ x, y, r });
         }
@@ -354,7 +367,7 @@ export const memphisGenerator: ElementGenerator<MemphisParams> = {
         let x: number;
         let y: number;
 
-        if (layout === 'diagonal') {
+        if (!tileable && layout === 'diagonal') {
           const t = mRng.range(0.05, 0.95);
           const perp = mRng.range(-0.24, 0.24) * minDim;
           x = clamp(pad + t * (width - pad * 2) - perp * 0.55, pad, width - pad);
@@ -363,7 +376,7 @@ export const memphisGenerator: ElementGenerator<MemphisParams> = {
             pad,
             height - pad,
           );
-        } else if (layout === 'corners') {
+        } else if (!tileable && layout === 'corners') {
           const [cxFrac, cyFrac] = corners[placed.length % 4];
           const spreadX = width * 0.22;
           const spreadY = height * 0.24;
@@ -372,7 +385,7 @@ export const memphisGenerator: ElementGenerator<MemphisParams> = {
         } else {
           x = mRng.range(pad, width - pad);
           y = mRng.range(pad, height - pad);
-          if (layout === 'border') {
+          if (!tileable && layout === 'border') {
             const nx = Math.abs(x / width - 0.5);
             const ny = Math.abs(y / height - 0.5);
             if (nx < 0.26 && ny < 0.26) continue;
@@ -380,7 +393,7 @@ export const memphisGenerator: ElementGenerator<MemphisParams> = {
         }
 
         const r = baseSize * mRng.range(1 - sizeVariance, 1 + sizeVariance);
-        if (placed.every((p) => Math.hypot(p.x - x, p.y - y) >= (p.r + r) * 0.9 + minGap * 0.35)) {
+        if (placed.every((p) => torusDist(p.x, p.y, x, y) >= (p.r + r) * 0.9 + minGap * 0.35)) {
           placed.push({ x, y, r });
         }
       }
@@ -646,18 +659,48 @@ export const memphisGenerator: ElementGenerator<MemphisParams> = {
           children,
         ),
       );
+      if (tileable) {
+        const reach = p.r * 2.5;
+        const oxs = [0];
+        const oys = [0];
+        if (p.x < reach) oxs.push(width);
+        if (p.x > width - reach) oxs.push(-width);
+        if (p.y < reach) oys.push(height);
+        if (p.y > height - reach) oys.push(-height);
+        for (const ox of oxs) {
+          for (const oy of oys) {
+            if (ox === 0 && oy === 0) continue;
+            nodes.push(
+              group(
+                {
+                  transform: `translate(${fmt(p.x + ox)} ${fmt(p.y + oy)}) rotate(${fmt(deg)})`,
+                },
+                children,
+              ),
+            );
+          }
+        }
+      }
     });
+
+    let rootNode: SvgNode = layerGroup('base', nodes);
+    if (tileable) {
+      const clipId = `${idPrefix}-memphis-tile-clip`;
+      defs.push(el('clipPath', { id: clipId }, [rectNode(0, 0, width, height)]));
+      rootNode = group({ 'clip-path': `url(#${clipId})` }, [rootNode]);
+    }
 
     return {
       width,
       height,
       idPrefix,
       defs,
-      nodes: [group({ 'data-layer': 'memphis-confetti' }, nodes)],
+      nodes: [rootNode],
       meta: {
         generatorId: 'memphis',
         seed: ctx.seed,
         disableShadow: true,
+        ...(tileable ? { tileUnit: { width, height } } : {}),
       },
     };
   },

@@ -5,14 +5,25 @@ import {
   fitPointSetsToCanvas,
   normalizePointsForClipPath,
   rotatePt,
+  smoothPolylinePath,
 } from '../geometry';
 import type { Pt } from '../geometry';
-import { el, group, pathNode } from '../scene';
+import { el, layerGroup, pathNode } from '../scene';
 import type { SvgNode } from '../scene';
 import type { ElementGenerator } from '../types';
 
 export interface MaskParams extends Record<string, unknown> {
-  shape: 'scallop' | 'squircle' | 'flower' | 'organic' | 'starburst' | 'arch';
+  shape:
+    | 'scallop'
+    | 'squircle'
+    | 'flower'
+    | 'organic'
+    | 'starburst'
+    | 'arch'
+    | 'ticket'
+    | 'postage'
+    | 'ripped-paper'
+    | 'arch-window';
   lobes: number;
   depth: number;
   squareness: number;
@@ -26,11 +37,12 @@ export const maskGenerator: ElementGenerator<MaskParams> = {
   name: 'Squircle & Scallop Masks',
   shortName: 'Masks',
   description:
-    'iOS squircles, scalloped seals, flower badges, starbursts, and arches with responsive CSS clip-path export.',
+    'iOS squircles, scalloped seals, flower badges, starbursts, arches, tickets, postage stamps, and deckle paper masks with responsive CSS clip-path export.',
   category: 'ui-utility',
   defaultSize: { width: 600, height: 600 },
   defaultContext: 'mask',
   defaultTransparentBg: true,
+  supportsClipPath: true,
   defaults: {
     shape: 'scallop',
     lobes: 10,
@@ -44,6 +56,7 @@ export const maskGenerator: ElementGenerator<MaskParams> = {
     {
       key: 'shape',
       label: 'Mask Shape',
+      description: 'Silhouette geometry used for both SVG framing and CSS clip-path export.',
       type: 'select',
       options: [
         { value: 'scallop', label: 'Scallop Seal' },
@@ -52,6 +65,10 @@ export const maskGenerator: ElementGenerator<MaskParams> = {
         { value: 'organic', label: 'Organic Pebble' },
         { value: 'starburst', label: 'Soft Starburst' },
         { value: 'arch', label: 'Editorial Arch' },
+        { value: 'ticket', label: 'Ticket Stub' },
+        { value: 'postage', label: 'Postage Stamp' },
+        { value: 'ripped-paper', label: 'Ripped Paper' },
+        { value: 'arch-window', label: 'Arch Window' },
       ],
       group: 'shape',
     },
@@ -164,6 +181,24 @@ export const maskGenerator: ElementGenerator<MaskParams> = {
       params: { shape: 'starburst', lobes: 10, depth: 0.15, fillMode: 'gradient', rotation: 10, scale: 0.9 },
       polish: { grain: 0.03, shadow: false, transparentBg: true },
     },
+    {
+      id: 'mask-vintage-ticket',
+      name: 'Vintage Ticket',
+      theme: 'light',
+      seed: 'admit-one-18',
+      paletteId: 'risograph-amber',
+      params: { shape: 'ticket', lobes: 10, depth: 0.12, fillMode: 'ring', rotation: 0, scale: 0.9 },
+      polish: { grain: 0.03, shadow: true, transparentBg: true },
+    },
+    {
+      id: 'mask-postage-stamp',
+      name: 'Postage Stamp',
+      theme: 'light',
+      seed: 'airmail-24',
+      paletteId: 'atelier-linen',
+      params: { shape: 'postage', lobes: 10, depth: 0.09, fillMode: 'gradient', rotation: 0, scale: 0.9 },
+      polish: { grain: 0.02, shadow: true, transparentBg: true },
+    },
   ],
   generate(ctx) {
     const { width, height, idPrefix, palette, rng } = ctx;
@@ -224,6 +259,98 @@ export const maskGenerator: ElementGenerator<MaskParams> = {
       rawPts.push({ x: 0, y: 106 });
       rawPts.push({ x: -74, y: 104 });
       rawPts.push({ x: -86, y: 84 });
+    } else if (shape === 'ticket') {
+      // Event ticket stub with corner chamfers & semicircular left/right punch-in notches
+      const w = 104;
+      const h = 68;
+      const chamfer = 14;
+      const notchR = 14 + depth * 85;
+      rawPts.push(
+        { x: -w + chamfer, y: -h },
+        { x: w - chamfer, y: -h },
+        { x: w, y: -h + chamfer },
+      );
+      const notchSteps = 12;
+      for (let i = 0; i <= notchSteps; i++) {
+        const a = -Math.PI * 0.5 + (i / notchSteps) * Math.PI;
+        rawPts.push({ x: w - Math.cos(a) * notchR, y: Math.sin(a) * notchR });
+      }
+      rawPts.push(
+        { x: w, y: h - chamfer },
+        { x: w - chamfer, y: h },
+        { x: -w + chamfer, y: h },
+        { x: -w, y: h - chamfer },
+      );
+      for (let i = 0; i <= notchSteps; i++) {
+        const a = Math.PI * 0.5 - (i / notchSteps) * Math.PI;
+        rawPts.push({ x: -w + Math.cos(a) * notchR, y: Math.sin(a) * notchR });
+      }
+      rawPts.push({ x: -w, y: -h + chamfer });
+    } else if (shape === 'postage') {
+      // Perforated postage stamp with semicircular teeth around all 4 edges
+      const hw = 96;
+      const hh = 112;
+      const nx = Math.max(4, Math.round(lobes * 0.7));
+      const ny = Math.max(5, Math.round(lobes * 0.85));
+      const rAmp = 4 + depth * 42;
+      const addEdge = (x0: number, y0: number, x1: number, y1: number, count: number, nxDir: number, nyDir: number) => {
+        for (let i = 0; i < count; i++) {
+          const t0 = i / count;
+          const tm = (i + 0.5) / count;
+          const t1 = (i + 1) / count;
+          rawPts.push({ x: x0 + (x1 - x0) * t0, y: y0 + (y1 - y0) * t0 });
+          rawPts.push({
+            x: x0 + (x1 - x0) * (t0 + 0.22 / count) + nxDir * rAmp * 0.65,
+            y: y0 + (y1 - y0) * (t0 + 0.22 / count) + nyDir * rAmp * 0.65,
+          });
+          rawPts.push({
+            x: x0 + (x1 - x0) * tm + nxDir * rAmp,
+            y: y0 + (y1 - y0) * tm + nyDir * rAmp,
+          });
+          rawPts.push({
+            x: x0 + (x1 - x0) * (t1 - 0.22 / count) + nxDir * rAmp * 0.65,
+            y: y0 + (y1 - y0) * (t1 - 0.22 / count) + nyDir * rAmp * 0.65,
+          });
+        }
+      };
+      addEdge(-hw, -hh, hw, -hh, nx, 0, 1);
+      addEdge(hw, -hh, hw, hh, ny, -1, 0);
+      addEdge(hw, hh, -hw, hh, nx, 0, -1);
+      addEdge(-hw, hh, -hw, -hh, ny, 1, 0);
+    } else if (shape === 'ripped-paper') {
+      // Editorial sheet with crisp top/sides and organic multi-harmonic deckle tear across bottom
+      const hw = 92;
+      const hh = 104;
+      rawPts.push({ x: -hw, y: -hh }, { x: hw, y: -hh }, { x: hw, y: hh - 10 });
+      const tearSteps = Math.max(18, lobes * 2);
+      const pA = shapeRng.range(0, Math.PI * 2);
+      const pB = shapeRng.range(0, Math.PI * 2);
+      const amp = 6 + depth * 80;
+      for (let i = tearSteps; i >= 0; i--) {
+        const u = i / tearSteps;
+        const x = -hw + u * hw * 2;
+        const n =
+          Math.sin(u * Math.PI * 7 + pA) * 0.5 +
+          Math.sin(u * Math.PI * 17 + pB) * 0.35 +
+          shapeRng.range(-0.45, 0.45);
+        rawPts.push({ x, y: hh - 8 + n * amp });
+      }
+      rawPts.push({ x: -hw, y: hh - 10 });
+    } else if (shape === 'arch-window') {
+      // Tall Romanesque lancet window with stepped bottom sill shoulders
+      const domeSteps = 24;
+      for (let i = 0; i <= domeSteps; i++) {
+        const theta = Math.PI + (i / domeSteps) * Math.PI;
+        rawPts.push({ x: Math.cos(theta) * 76, y: -32 + Math.sin(theta) * 80 });
+      }
+      rawPts.push(
+        { x: 76, y: 86 },
+        { x: 92, y: 86 },
+        { x: 92, y: 106 },
+        { x: -92, y: 106 },
+        { x: -92, y: 86 },
+        { x: -76, y: 86 },
+      );
     } else {
       const steps = 32;
       const exp = 2 / clamp(squareness, 2.4, 4.4);
@@ -254,6 +381,11 @@ export const maskGenerator: ElementGenerator<MaskParams> = {
       scale * 0.86,
     );
 
+    const isCrispPolygon =
+      shape === 'ticket' ||
+      shape === 'postage' ||
+      shape === 'ripped-paper' ||
+      shape === 'arch-window';
     const smoothness =
       shape === 'squircle' || shape === 'arch'
         ? 0.82
@@ -261,15 +393,16 @@ export const maskGenerator: ElementGenerator<MaskParams> = {
           ? 0.65
           : 1.0;
 
-    const d = closedCatmullRomPath(pts, smoothness);
-    const innerD = closedCatmullRomPath(innerPts, smoothness);
-    const normalizedClipPathD = closedCatmullRomPath(
-      normalizePointsForClipPath(pts, 0.02),
-      smoothness,
-      1,
-      1,
-      4,
-    );
+    const d = isCrispPolygon
+      ? smoothPolylinePath(pts, true)
+      : closedCatmullRomPath(pts, smoothness);
+    const innerD = isCrispPolygon
+      ? smoothPolylinePath(innerPts, true)
+      : closedCatmullRomPath(innerPts, smoothness);
+    const normPts = normalizePointsForClipPath(pts, 0.02);
+    const normalizedClipPathD = isCrispPolygon
+      ? smoothPolylinePath(normPts, true)
+      : closedCatmullRomPath(normPts, smoothness, 1, 1, 4);
 
     const c0 = palette.colors[0] ?? '#4f46e5';
     const c1 = palette.colors[1] ?? adjustOklch(c0, { l: 0.14, h: 28 });
@@ -328,7 +461,7 @@ export const maskGenerator: ElementGenerator<MaskParams> = {
       height,
       idPrefix,
       defs,
-      nodes: [group({ 'data-layer': 'mask-shape' }, shapeNodes)],
+      nodes: [layerGroup('base', shapeNodes)],
       meta: {
         generatorId: 'mask',
         seed: ctx.seed,

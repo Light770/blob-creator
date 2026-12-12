@@ -2,7 +2,7 @@ import { adjustOklch } from '../color/oklch';
 import { clamp, fmt, lerp } from '../format';
 import { createNoise2D, openCatmullRomPath } from '../geometry';
 import type { Pt } from '../geometry';
-import { el, group, pathNode, rectNode } from '../scene';
+import { el, layerGroup, pathNode, rectNode } from '../scene';
 import type { SvgNode } from '../scene';
 import type { ElementGenerator } from '../types';
 
@@ -335,7 +335,7 @@ export const meshGridGenerator: ElementGenerator<MeshGridParams> = {
       height,
       idPrefix,
       defs,
-      nodes: [group(fadeEdge ? { mask: `url(#${maskId})` } : undefined, nodes)],
+      nodes: [layerGroup('stroke', nodes, fadeEdge ? { mask: `url(#${maskId})` } : undefined)],
       meta: {
         generatorId: 'mesh',
         seed: ctx.seed,

@@ -12,6 +12,7 @@ import {
 import type {
   AnyElementGenerator,
   HarmonyMode,
+  OutputMode,
   Palette,
   PolishOptions,
   Preset,
@@ -101,6 +102,8 @@ function buildInitialState() {
     setCohesion: 'balanced' as SetCohesion,
     activePresetId: firstPreset.id as string | null,
     sizeId: 'auto',
+    tileable: false,
+    outputMode: 'color' as OutputMode,
   };
 }
 
@@ -120,6 +123,10 @@ export function useStudioState() {
   const [palette, setPalette] = useState<Palette>(initial.palette);
   const [params, setParams] = useState<Record<string, unknown>>(initial.params);
   const [polish, setPolish] = useState<PolishOptions>(initial.polish);
+  const [tileable, setTileable] = useState<boolean>(Boolean(initial.tileable));
+  const [outputMode, setOutputMode] = useState<OutputMode>(
+    initial.outputMode ?? 'color',
+  );
   const [surface, setSurface] = useState<PreviewSurface>(initial.surface);
   const [contextMode, setContextMode] = useState<PreviewContextMode>(
     initial.contextMode,
@@ -186,9 +193,13 @@ export function useStudioState() {
         height: dimensions.height,
         polish,
         slotSeeds,
+        tileable: generator.supportsTileable ? tileable : false,
+        outputMode: generator.supportsHeightMap ? outputMode : 'color',
       }),
     [
       generator.id,
+      generator.supportsTileable,
+      generator.supportsHeightMap,
       seed,
       setCount,
       setCohesion,
@@ -198,6 +209,8 @@ export function useStudioState() {
       dimensions.height,
       polish,
       slotSeeds,
+      tileable,
+      outputMode,
     ],
   );
 
@@ -222,11 +235,15 @@ export function useStudioState() {
       height: dimensions.height,
       polish: { ...polish, transparentBg: true },
       slotSeeds,
+      tileable: generator.supportsTileable ? tileable : false,
+      outputMode: generator.supportsHeightMap ? outputMode : 'color',
     });
   }, [
     setItems,
     contextMode,
     generator.id,
+    generator.supportsTileable,
+    generator.supportsHeightMap,
     seed,
     setCount,
     setCohesion,
@@ -236,6 +253,8 @@ export function useStudioState() {
     dimensions.height,
     polish,
     slotSeeds,
+    tileable,
+    outputMode,
   ]);
 
   const safeActiveIdx = Math.min(activeSetIndex, Math.max(0, setItems.length - 1));
@@ -255,6 +274,8 @@ export function useStudioState() {
         setCount,
         setCohesion,
         sizeId,
+        tileable,
+        outputMode,
       });
       if (window.location.search !== nextSearch) {
         window.history.replaceState(
@@ -276,6 +297,8 @@ export function useStudioState() {
     setCount,
     setCohesion,
     sizeId,
+    tileable,
+    outputMode,
   ]);
 
   const pushSeed = useCallback((nextSeed: string) => {
@@ -546,5 +569,9 @@ export function useStudioState() {
     swapOrientation,
     setHarmonyMode,
     shuffleHarmony,
+    tileable,
+    setTileable,
+    outputMode,
+    setOutputMode,
   };
 }

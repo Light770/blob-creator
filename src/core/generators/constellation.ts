@@ -1,7 +1,7 @@
 import { adjustOklch } from '../color/oklch';
 import { clamp, fmt } from '../format';
 import type { Pt } from '../geometry';
-import { circleNode, el, group, pathNode, polygonNode, rectNode } from '../scene';
+import { circleNode, el, group, layerGroup, pathNode, polygonNode, rectNode } from '../scene';
 import type { SvgNode } from '../scene';
 import type { ElementGenerator } from '../types';
 
@@ -32,6 +32,7 @@ export const constellationGenerator: ElementGenerator<ConstellationParams> = {
   defaultSize: { width: 1000, height: 660 },
   defaultContext: 'hero',
   defaultTransparentBg: true,
+  supportsTileable: true,
   defaults: {
     layout: 'network',
     nodes: 28,
@@ -276,13 +277,26 @@ export const constellationGenerator: ElementGenerator<ConstellationParams> = {
     const showHalos = Boolean(ctx.params.showHalos);
     const ambientStars = Boolean(ctx.params.ambientStars);
     const curvedEdges = Boolean(ctx.params.curvedEdges);
-    const fadeEdge = Boolean(ctx.params.fadeEdge);
+    const fadeEdge = Boolean(ctx.params.fadeEdge) && !ctx.tileable;
+    const tileable = Boolean(ctx.tileable);
 
     const nRng = rng.fork('constellation');
     const minDim = Math.min(width, height);
-    const padX = Math.max(minDim * 0.09, 28);
-    const padY = Math.max(minDim * 0.09, 28);
+    const padX = tileable ? 0 : Math.max(minDim * 0.09, 28);
+    const padY = tileable ? 0 : Math.max(minDim * 0.09, 28);
     const minGap = minDim * 0.068;
+
+    const torusDelta = (a: Pt, b: Pt): { dx: number; dy: number; d: number } => {
+      let dx = b.x - a.x;
+      let dy = b.y - a.y;
+      if (tileable) {
+        if (dx > width * 0.5) dx -= width;
+        else if (dx < -width * 0.5) dx += width;
+        if (dy > height * 0.5) dy -= height;
+        else if (dy < -height * 0.5) dy += height;
+      }
+      return { dx, dy, d: Math.hypot(dx, dy) };
+    };
 
     interface StarNode extends Pt {
       weight: number;
@@ -393,7 +407,7 @@ export const constellationGenerator: ElementGenerator<ConstellationParams> = {
         attempts += 1;
         const x = nRng.range(padX, width - padX);
         const y = nRng.range(padY, height - padY);
-        if (pts.every((p) => Math.hypot(p.x - x, p.y - y) >= minGap)) {
+        if (pts.every((p) => torusDelta(p, { x, y }).d >= minGap)) {
           pts.push({
             x,
             y,
@@ -491,7 +505,7 @@ export const constellationGenerator: ElementGenerator<ConstellationParams> = {
         const neighbors: { j: number; d: number }[] = [];
         for (let j = 0; j < pts.length; j++) {
           if (i === j) continue;
-          const d = Math.hypot(pts[j].x - pts[i].x, pts[j].y - pts[i].y);
+          const d = torusDelta(pts[i], pts[j]).d;
           if (d <= maxDist) neighbors.push({ j, d });
         }
         neighbors.sort((a, b) => a.d - b.d);
@@ -501,7 +515,7 @@ export const constellationGenerator: ElementGenerator<ConstellationParams> = {
           let bestD = Infinity;
           for (let j = 0; j < pts.length; j++) {
             if (i === j) continue;
-            const d = Math.hypot(pts[j].x - pts[i].x, pts[j].y - pts[i].y);
+            const d = torusDelta(pts[i], pts[j]).d;
             if (d < bestD) {
               bestD = d;
               bestJ = j;
@@ -531,8 +545,12 @@ export const constellationGenerator: ElementGenerator<ConstellationParams> = {
             if (seenTri.has(triKey)) continue;
             seenTri.add(triKey);
             if ((i + j + k) % 2 !== 0) continue; // keep ~50% of triangles filled for airy rhythm
+            const dIJ = torusDelta(pts[i], pts[j]);
+            const dIK = torusDelta(pts[i], pts[k]);
+            const pJ = { x: pts[i].x + dIJ.dx, y: pts[i].y + dIJ.dy };
+            const pK = { x: pts[i].x + dIK.dx, y: pts[i].y + dIK.dy };
             facetNodes.push(
-              polygonNode([pts[i], pts[j], pts[k]], {
+              polygonNode([pts[i], pJ, pK], {
                 fill: colors[(i + j) % colors.length],
                 'fill-opacity': palette.theme === 'dark' ? '0.075' : '0.06',
               }),
@@ -571,60 +589,74 @@ export const constellationGenerator: ElementGenerator<ConstellationParams> = {
     for (const [i, j, d] of edges) {
       const a = pts[i];
       const b = pts[j];
+      const delta = torusDelta(a, b);
+      const wrapped =
+        tileable &&
+        (Math.abs(delta.dx - (b.x - a.x)) > 1e-3 || Math.abs(delta.dy - (b.y - a.y)) > 1e-3);
       const proximity = clamp(1 - d / (maxDist * 1.15), 0.1, 1);
       const isStrong = a.weight >= 1.25 && b.weight >= 1.25;
       const opacity = clamp(0.16 + proximity * 0.56 + (isStrong ? 0.14 : 0), 0.14, 0.86);
       const col = colors[(a.colorIdx + b.colorIdx) % colors.length];
+      const edgeSwFinal = fmt(edgeSw * (0.62 + proximity * 0.52));
 
-      if (curvedEdges) {
-        const mx = (a.x + b.x) * 0.5;
-        const my = (a.y + b.y) * 0.5;
-        const bend = layout === 'neural' ? 0.08 : 0.16;
-        const nx = -(b.y - a.y) * bend * ((i + j) % 2 === 0 ? 1 : -1);
-        const ny = (b.x - a.x) * bend * ((i + j) % 2 === 0 ? 1 : -1);
-        edgeNodes.push(
-          pathNode(
-            `M ${fmt(a.x)} ${fmt(a.y)} Q ${fmt(mx + nx)} ${fmt(my + ny)} ${fmt(b.x)} ${fmt(b.y)}`,
-            {
-              fill: 'none',
+      const emitSeg = (p1: Pt, p2: Pt) => {
+        if (curvedEdges) {
+          const mx = (p1.x + p2.x) * 0.5;
+          const my = (p1.y + p2.y) * 0.5;
+          const bend = layout === 'neural' ? 0.08 : 0.16;
+          const nx = -(p2.y - p1.y) * bend * ((i + j) % 2 === 0 ? 1 : -1);
+          const ny = (p2.x - p1.x) * bend * ((i + j) % 2 === 0 ? 1 : -1);
+          edgeNodes.push(
+            pathNode(
+              `M ${fmt(p1.x)} ${fmt(p1.y)} Q ${fmt(mx + nx)} ${fmt(my + ny)} ${fmt(p2.x)} ${fmt(p2.y)}`,
+              {
+                fill: 'none',
+                stroke: col,
+                'stroke-width': edgeSwFinal,
+                'stroke-opacity': fmt(opacity),
+                'stroke-dasharray': dashAttr,
+                'stroke-linecap': edgeStyle === 'dotted' ? 'round' : undefined,
+              },
+            ),
+          );
+        } else {
+          edgeNodes.push(
+            el('line', {
+              x1: fmt(p1.x),
+              y1: fmt(p1.y),
+              x2: fmt(p2.x),
+              y2: fmt(p2.y),
               stroke: col,
-              'stroke-width': fmt(edgeSw * (0.62 + proximity * 0.52)),
+              'stroke-width': edgeSwFinal,
               'stroke-opacity': fmt(opacity),
               'stroke-dasharray': dashAttr,
               'stroke-linecap': edgeStyle === 'dotted' ? 'round' : undefined,
-            },
-          ),
-        );
+            }),
+          );
+        }
+      };
+
+      if (wrapped) {
+        emitSeg(a, { x: a.x + delta.dx, y: a.y + delta.dy });
+        emitSeg({ x: b.x - delta.dx, y: b.y - delta.dy }, b);
       } else {
-        edgeNodes.push(
-          el('line', {
-            x1: fmt(a.x),
-            y1: fmt(a.y),
-            x2: fmt(b.x),
-            y2: fmt(b.y),
-            stroke: col,
-            'stroke-width': fmt(edgeSw * (0.62 + proximity * 0.52)),
-            'stroke-opacity': fmt(opacity),
-            'stroke-dasharray': dashAttr,
-            'stroke-linecap': edgeStyle === 'dotted' ? 'round' : undefined,
-          }),
-        );
+        emitSeg(a, b);
       }
     }
 
     // Nodes & luminous radial hub halos
     const baseR = (minDim / 118) * nodeScale;
     const ringFill = palette.theme === 'dark' ? '#09090b' : '#ffffff';
-    for (const pt of pts) {
+    const emitNodeAt = (pt: StarNode, px: number, py: number) => {
       const r = baseR * pt.weight;
       const cIdx = pt.colorIdx % colors.length;
       const col = colors[cIdx];
       if (showHalos && pt.weight >= 1.15) {
         nodeEls.push(
-          circleNode(pt.x, pt.y, r * 3.8, {
+          circleNode(px, py, r * 3.8, {
             fill: `url(#${haloGradIds[cIdx]})`,
           }),
-          circleNode(pt.x, pt.y, r * 1.7, {
+          circleNode(px, py, r * 1.7, {
             fill: 'none',
             stroke: col,
             'stroke-width': '1.1',
@@ -636,7 +668,7 @@ export const constellationGenerator: ElementGenerator<ConstellationParams> = {
         const d = r * 1.35;
         nodeEls.push(
           pathNode(
-            `M ${fmt(pt.x)} ${fmt(pt.y - d)} L ${fmt(pt.x + d)} ${fmt(pt.y)} L ${fmt(pt.x)} ${fmt(pt.y + d)} L ${fmt(pt.x - d)} ${fmt(pt.y)} Z`,
+            `M ${fmt(px)} ${fmt(py - d)} L ${fmt(px + d)} ${fmt(py)} L ${fmt(px)} ${fmt(py + d)} L ${fmt(px - d)} ${fmt(py)} Z`,
             { fill: col },
           ),
         );
@@ -645,21 +677,56 @@ export const constellationGenerator: ElementGenerator<ConstellationParams> = {
         const inner = r * 0.42;
         nodeEls.push(
           pathNode(
-            `M ${fmt(pt.x)} ${fmt(pt.y - outer)} L ${fmt(pt.x + inner)} ${fmt(pt.y - inner)} L ${fmt(pt.x + outer)} ${fmt(pt.y)} L ${fmt(pt.x + inner)} ${fmt(pt.y + inner)} L ${fmt(pt.x)} ${fmt(pt.y + outer)} L ${fmt(pt.x - inner)} ${fmt(pt.y + inner)} L ${fmt(pt.x - outer)} ${fmt(pt.y)} L ${fmt(pt.x - inner)} ${fmt(pt.y - inner)} Z`,
+            `M ${fmt(px)} ${fmt(py - outer)} L ${fmt(px + inner)} ${fmt(py - inner)} L ${fmt(px + outer)} ${fmt(py)} L ${fmt(px + inner)} ${fmt(py + inner)} L ${fmt(px)} ${fmt(py + outer)} L ${fmt(px - inner)} ${fmt(py + inner)} L ${fmt(px - outer)} ${fmt(py)} L ${fmt(px - inner)} ${fmt(py - inner)} Z`,
             { fill: col },
           ),
         );
       } else if (nodeShape === 'ring') {
         nodeEls.push(
-          circleNode(pt.x, pt.y, r * 1.1, {
+          circleNode(px, py, r * 1.1, {
             fill: ringFill,
             stroke: col,
             'stroke-width': fmt(Math.max(1.4, edgeSw)),
           }),
         );
       } else {
-        nodeEls.push(circleNode(pt.x, pt.y, r, { fill: col }));
+        nodeEls.push(circleNode(px, py, r, { fill: col }));
       }
+    };
+
+    for (const pt of pts) {
+      emitNodeAt(pt, pt.x, pt.y);
+      if (tileable) {
+        const reach = baseR * pt.weight * 4;
+        const oxs = [0];
+        const oys = [0];
+        if (pt.x < reach) oxs.push(width);
+        if (pt.x > width - reach) oxs.push(-width);
+        if (pt.y < reach) oys.push(height);
+        if (pt.y > height - reach) oys.push(-height);
+        for (const ox of oxs) {
+          for (const oy of oys) {
+            if (ox === 0 && oy === 0) continue;
+            emitNodeAt(pt, pt.x + ox, pt.y + oy);
+          }
+        }
+      }
+    }
+
+    const innerLayers: SvgNode[] = [
+      ...(bgStarNodes.length > 0 ? [layerGroup('detail', bgStarNodes)] : []),
+      ...(facetNodes.length > 0 ? [layerGroup('base', facetNodes)] : []),
+      layerGroup('stroke', edgeNodes),
+      layerGroup('accent', nodeEls),
+    ];
+
+    let rootGroup: SvgNode;
+    if (tileable) {
+      const clipId = `${idPrefix}-const-tile-clip`;
+      defs.push(el('clipPath', { id: clipId }, [rectNode(0, 0, width, height)]));
+      rootGroup = group({ 'clip-path': `url(#${clipId})` }, innerLayers);
+    } else {
+      rootGroup = group(fadeEdge ? { mask: `url(#${maskId})` } : undefined, innerLayers);
     }
 
     return {
@@ -667,18 +734,12 @@ export const constellationGenerator: ElementGenerator<ConstellationParams> = {
       height,
       idPrefix,
       defs,
-      nodes: [
-        group(fadeEdge ? { mask: `url(#${maskId})` } : undefined, [
-          ...bgStarNodes,
-          ...facetNodes,
-          ...edgeNodes,
-          ...nodeEls,
-        ]),
-      ],
+      nodes: [rootGroup],
       meta: {
         generatorId: 'constellation',
         seed: ctx.seed,
         disableShadow: true,
+        ...(tileable ? { tileUnit: { width, height } } : {}),
       },
     };
   },

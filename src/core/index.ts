@@ -2,26 +2,30 @@
 export { createRng, hashHex, hashSeed } from './prng';
 export type { Rng } from './prng';
 
-export { clamp, escapeXml, fmt, lerp, makeIdPrefix } from './format';
+export { clamp, escapeXml, fmt, grayHex, lerp, makeIdPrefix } from './format';
 
 export {
   closedCatmullRomPath,
   createNoise2D,
+  createPeriodicNoise2D,
+  expandToroidalSites,
   extractIsoContours,
   fbm2D,
   fitPointSetsToCanvas,
   openCatmullRomPath,
+  periodicFbm2D,
   rotatePt,
   smoothPolylinePath,
   triangulateDelaunay,
 } from './geometry';
-export type { ContourPolyline, Pt, Triangle } from './geometry';
+export type { ContourPolyline, Pt, ToroidalSite, Triangle } from './geometry';
 
 export {
   circleNode,
   el,
   ellipseNode,
   group,
+  layerGroup,
   pathNode,
   polygonNode,
   rectNode,
@@ -40,11 +44,13 @@ export type {
   HarmonyMode,
   MotionPreset,
   MotionSpeed,
+  OutputMode,
   Palette,
   PolishOptions,
   Preset,
   PreviewContextId,
   RenderRequest,
+  SemanticLayer,
   SetCohesion,
   SurfaceTheme,
   SvgFitMode,
@@ -121,10 +127,20 @@ export { ringsGenerator } from './generators/rings';
 export type { RingsParams } from './generators/rings';
 export { squiggleGenerator } from './generators/squiggle';
 export type { SquiggleParams } from './generators/squiggle';
+export { frameGenerator } from './generators/frame';
+export type { FrameParams, FrameStyle } from './generators/frame';
+export { guillocheGenerator } from './generators/guilloche';
+export type { GuillocheParams, GuillocheStyle } from './generators/guilloche';
+export { terrazzoGenerator } from './generators/terrazzo';
+export type { TerrazzoParams } from './generators/terrazzo';
 export { topoGenerator } from './generators/topo';
 export type { TopoParams } from './generators/topo';
 export { wavesGenerator } from './generators/waves';
 export type { WavesParams } from './generators/waves';
+export { weaveGenerator } from './generators/weave';
+export type { WeaveParams, WeavePattern } from './generators/weave';
+export { woodcutGenerator } from './generators/woodcut';
+export type { WoodcutParams, WoodcutStyle } from './generators/woodcut';
 
 export {
   GENERATORS,
@@ -144,9 +160,13 @@ export {
 } from './sets';
 export type { SetItem, SetRenderRequest } from './sets';
 
+export { composeTilePattern } from './composePattern';
+export type { TilePatternOptions, WallpaperLattice } from './composePattern';
+
 export {
   createClipPath,
   createDataUri,
+  createPatternFromMotif,
   createScene,
   createSet,
   createSvg,

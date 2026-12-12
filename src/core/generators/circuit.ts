@@ -1,7 +1,7 @@
 import { adjustOklch } from '../color/oklch';
 import { clamp, fmt } from '../format';
 import type { Pt } from '../geometry';
-import { circleNode, el, group, pathNode, rectNode } from '../scene';
+import { circleNode, el, group, layerGroup, pathNode, rectNode } from '../scene';
 import type { SvgNode } from '../scene';
 import type { ElementGenerator } from '../types';
 
@@ -721,9 +721,9 @@ export const circuitGenerator: ElementGenerator<CircuitParams> = {
       defs,
       nodes: [
         group(fadeEdge ? { mask: `url(#${maskId})` } : undefined, [
-          ...chipNodes,
-          ...lineNodes,
-          ...viaNodes,
+          ...(chipNodes.length > 0 ? [layerGroup('base', chipNodes)] : []),
+          ...(lineNodes.length > 0 ? [layerGroup('stroke', lineNodes)] : []),
+          ...(viaNodes.length > 0 ? [layerGroup('accent', viaNodes)] : []),
         ]),
       ],
       meta: {

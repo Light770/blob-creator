@@ -1,6 +1,6 @@
 import { adjustOklch } from '../color/oklch';
 import { clamp, fmt } from '../format';
-import { circleNode, el, group, pathNode } from '../scene';
+import { circleNode, el, layerGroup, pathNode } from '../scene';
 import type { SvgNode } from '../scene';
 import type { ElementGenerator } from '../types';
 
@@ -298,7 +298,7 @@ export const burstGenerator: ElementGenerator<BurstParams> = {
       height,
       idPrefix,
       defs: [],
-      nodes: [group({ 'data-layer': 'radial-burst' }, nodes)],
+      nodes: [layerGroup('base', nodes)],
       meta: {
         generatorId: 'burst',
         seed: ctx.seed,

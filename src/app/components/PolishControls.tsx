@@ -1,5 +1,5 @@
 import type React from 'react';
-import type { MotionPreset, MotionSpeed, PolishOptions } from '@core/index';
+import type { MotionPreset, MotionSpeed, OutputMode, PolishOptions } from '@core/index';
 
 const MOTION_OPTIONS: readonly { value: MotionPreset; label: string }[] = [
   { value: 'none', label: 'Static' },
@@ -18,6 +18,12 @@ const SPEED_OPTIONS: readonly { value: MotionSpeed; label: string }[] = [
 interface PolishControlsProps {
   polish: PolishOptions;
   shadowSupported: boolean;
+  supportsTileable?: boolean;
+  tileable?: boolean;
+  onToggleTileable?: (v: boolean) => void;
+  supportsHeightMap?: boolean;
+  outputMode?: OutputMode;
+  onChangeOutputMode?: (mode: OutputMode) => void;
   onUpdatePolish: <K extends keyof PolishOptions>(
     key: K,
     value: PolishOptions[K],
@@ -27,6 +33,12 @@ interface PolishControlsProps {
 export function PolishControls({
   polish,
   shadowSupported,
+  supportsTileable,
+  tileable,
+  onToggleTileable,
+  supportsHeightMap,
+  outputMode,
+  onChangeOutputMode,
   onUpdatePolish,
 }: PolishControlsProps) {
   const grainPct = Math.round(polish.grain * 100);
@@ -170,6 +182,70 @@ export function PolishControls({
           />
         </span>
       </div>
+
+      {supportsTileable && onToggleTileable && (
+        <div className="flex items-center justify-between py-0.5">
+          <div>
+            <label
+              htmlFor="polish-tileable"
+              className="cursor-pointer text-xs font-medium text-zinc-800"
+            >
+              Seamless Tile
+            </label>
+            <p className="text-[10px] text-zinc-400">Toroidal edge-wrapping repeat</p>
+          </div>
+          <span className="relative inline-flex h-5 w-9 shrink-0 items-center">
+            <input
+              id="polish-tileable"
+              type="checkbox"
+              role="switch"
+              checked={Boolean(tileable)}
+              onChange={(e) => onToggleTileable(e.target.checked)}
+              className="peer absolute inset-0 z-10 m-0 h-full w-full cursor-pointer opacity-0"
+            />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none h-5 w-9 rounded-full bg-zinc-300 transition-colors peer-checked:bg-zinc-900 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-indigo-600"
+            />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute left-0.5 h-4 w-4 rounded-full bg-white shadow-xs transition-transform peer-checked:translate-x-4"
+            />
+          </span>
+        </div>
+      )}
+
+      {supportsHeightMap && onChangeOutputMode && (
+        <div className="flex items-center justify-between py-0.5">
+          <div>
+            <label
+              htmlFor="polish-height"
+              className="cursor-pointer text-xs font-medium text-zinc-800"
+            >
+              Height / Bump Map
+            </label>
+            <p className="text-[10px] text-zinc-400">Monochrome depth map for 3D relighting</p>
+          </div>
+          <span className="relative inline-flex h-5 w-9 shrink-0 items-center">
+            <input
+              id="polish-height"
+              type="checkbox"
+              role="switch"
+              checked={outputMode === 'height'}
+              onChange={(e) => onChangeOutputMode(e.target.checked ? 'height' : 'color')}
+              className="peer absolute inset-0 z-10 m-0 h-full w-full cursor-pointer opacity-0"
+            />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none h-5 w-9 rounded-full bg-zinc-300 transition-colors peer-checked:bg-zinc-900 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-indigo-600"
+            />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute left-0.5 h-4 w-4 rounded-full bg-white shadow-xs transition-transform peer-checked:translate-x-4"
+            />
+          </span>
+        </div>
+      )}
     </section>
   );
 }

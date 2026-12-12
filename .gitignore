@@ -1,6 +1,7 @@
 node_modules
 dist
 website/dist
+print-studio/dist
 .netlify
 .DS_Store
 *.local

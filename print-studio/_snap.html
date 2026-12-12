@@ -1,0 +1,109 @@
+<!doctype html>
+<html>
+
+<head>
+  <meta charset="utf-8" />
+  <title>Exact Studio Resolution & Seed Verification — v19.0</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 16px;
+      background: #e6e2da;
+      font-family: system-ui, sans-serif;
+      display: flex;
+      gap: 16px;
+      align-items: flex-start;
+    }
+
+    .card {
+      background: #f6f3ec;
+      padding: 10px;
+      box-shadow: 0 6px 24px rgba(0, 0, 0, 0.12);
+      border-radius: 4px;
+    }
+
+    .label {
+      font-size: 11px;
+      color: #444;
+      margin-top: 6px;
+      font-weight: 600;
+    }
+
+    canvas {
+      display: block;
+    }
+  </style>
+</head>
+
+<body>
+  <div style="display:flex;flex-direction:column;gap:12px;">
+    <div class="card">
+      <canvas id="c1" width="1000" height="1000" style="width:480px;height:480px;"></canvas>
+      <div class="label">1:1 Default Preset (1000x1000, drypoint::copperplate-19)</div>
+    </div>
+    <div class="card">
+      <canvas id="c1b" width="1000" height="1000" style="width:480px;height:480px;"></canvas>
+      <div class="label">1:1 Default Params — Seed 2 (1000x1000, drypoint::intaglio-04)</div>
+    </div>
+  </div>
+  <div class="card">
+    <canvas id="c2" width="720" height="1440" style="width:450px;height:900px;"></canvas>
+    <div class="label">1:2 Alizarin Intaglio (720x1440, drypoint::crimson-plate-07)</div>
+  </div>
+  <div style="display:flex;flex-direction:column;gap:12px;">
+    <div class="card">
+      <canvas id="c3" width="440" height="440"></canvas>
+      <div class="label">2.4x Macro Crop (1:2 Alizarin — mix of taut lines + selective jagged crags + 2-sided & 1-sided
+        wakes)</div>
+    </div>
+    <div class="card">
+      <canvas id="c4" width="440" height="440"></canvas>
+      <div class="label">2.4x Macro Crop (1:1 Charcoal Etching N°1)</div>
+    </div>
+  </div>
+  <script type="module">
+    import { drypointGenerator } from './src/engine/generators/drypoint.ts';
+    import { PRINT_PALETTES } from './src/engine/palettes.ts';
+    import { createRng } from './src/engine/prng.ts';
+
+    function runStudioExact(canvas, preset, seedOverride) {
+      const ctx = canvas.getContext('2d');
+      const pal = PRINT_PALETTES.find(p => p.id === preset.paletteId) || PRINT_PALETTES[0];
+      const seed = seedOverride || preset.seed;
+      // Match App.tsx line 105-106 EXACTLY: createRng(`${generator.id}::${seed}`) and unit = min(w,h)/1000!
+      const rng = createRng(`drypoint::${seed}`);
+      const unit = Math.min(canvas.width, canvas.height) / 1000;
+      const session = drypointGenerator.createSession({
+        ctx,
+        width: canvas.width,
+        height: canvas.height,
+        unit,
+        rng,
+        seed,
+        palette: pal,
+        params: { ...drypointGenerator.defaults, ...preset.params },
+      });
+      session.step(session.totalSteps);
+    }
+
+    const p1 = drypointGenerator.presets[0];
+    const p2 = drypointGenerator.presets[1];
+    runStudioExact(document.getElementById('c1'), p1);
+    runStudioExact(document.getElementById('c1b'), p1, 'intaglio-04');
+    runStudioExact(document.getElementById('c2'), p2);
+
+    const c2 = document.getElementById('c2');
+    const c3 = document.getElementById('c3');
+    const ctx3 = c3.getContext('2d');
+    ctx3.imageSmoothingEnabled = false;
+    ctx3.drawImage(c2, 180, 420, 260, 260, 0, 0, 440, 440);
+
+    const c1 = document.getElementById('c1');
+    const c4 = document.getElementById('c4');
+    const ctx4 = c4.getContext('2d');
+    ctx4.imageSmoothingEnabled = false;
+    ctx4.drawImage(c1, 260, 320, 300, 300, 0, 0, 440, 440);
+  </script>
+</body>
+
+</html>
