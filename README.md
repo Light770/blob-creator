@@ -2,6 +2,8 @@
 
 Deterministic, zero-dependency procedural SVG generator for modern websites — featuring **26 pure-math generators**, **OKLCH color harmonies**, **cohesive multi-shape sets**, optional **React components**, and a built-in **`npx` interactive Studio**.
 
+![Blob Creator — 8 of 26 deterministic SVG generators](https://raw.githubusercontent.com/Light770/blob-creator/Main/assets/gallery.png)
+
 ## Highlights
 
 - **Zero runtime dependencies** — pure ESM & CJS TypeScript core that runs in Node, Bun, Deno, browsers, and edge workers.
