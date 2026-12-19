@@ -1,9 +1,17 @@
 {
   "name": "blob-creator",
-  "version": "0.2.1",
-  "description": "Deterministic, zero-dependency procedural SVG generator with 21 generators, OKLCH palettes, optional React components, and an npx interactive Studio.",
+  "version": "0.3.0",
+  "description": "Deterministic, zero-dependency procedural SVG generator with 26 generators, seamless toroidal tiling, height maps, OKLCH palettes, optional React components, and an npx interactive Studio.",
   "author": "Elie Annestay",
   "license": "MIT",
+  "homepage": "https://blob-creator.com/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Light770/blob-creator.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Light770/blob-creator/issues"
+  },
   "type": "module",
   "sideEffects": false,
   "engines": {
@@ -22,7 +30,12 @@
     "oklch",
     "deterministic",
     "generative-art",
-    "react"
+    "react",
+    "guilloche",
+    "terrazzo",
+    "woodgrain",
+    "weave",
+    "tileable"
   ],
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
