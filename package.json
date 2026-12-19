@@ -1,6 +1,6 @@
 {
   "name": "blob-creator",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Deterministic, zero-dependency procedural SVG generator with 26 generators, seamless toroidal tiling, height maps, OKLCH palettes, optional React components, and an npx interactive Studio.",
   "author": "Elie Annestay",
   "license": "MIT",
